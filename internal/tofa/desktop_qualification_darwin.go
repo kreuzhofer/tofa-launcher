@@ -725,7 +725,7 @@ func (a *App) desktopQualification(ctx context.Context, s Store, args []string) 
 		return e
 	}
 	fileInventories := map[string]map[string]string{}
-	id, e := collectDesktopCompatibilityIdentity(bundle, home, profile, desktopBridgePath(a.Dir, bundle.engine), *runtimeRoot, *harness, *source, models, fileInventories)
+	id, e := collectDesktopCompatibilityIdentity(bundle, home, profile, desktopBridgePath(a.Dir, bundle.engine), *runtimeRoot, *harness, *source, models, *systemContract != "", fileInventories)
 	if e != nil {
 		return e
 	}

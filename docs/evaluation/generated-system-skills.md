@@ -1,5 +1,11 @@
 # Verified native-generated system-skill refreshes
 
+For new Desktop qualification, omit `--system-skills-contract`. Admission
+compares personal skills and prunes the top-level `~/.codex/skills/.system`
+directory before reading its contents. The isolated inventory command below can
+still capture generated files for diagnosis. The explicit contract remains
+available to verify historical evidence using its original rules.
+
 ADR 0007 allows identified, contract-checked native refreshes without treating
 all generated paths as unprotected. The #142 attempt stopped before registration
 when the shared system skills changed between snapshot and launch. The complete

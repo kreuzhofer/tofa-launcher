@@ -11,6 +11,60 @@ import (
 	"testing"
 )
 
+func TestDesktopDeclaredCandidateAllowsGeneratedSkillChanges(t *testing.T) {
+	for _, scenario := range []string{"generated-content", "generated-symlink", "generated-first-install", "personal-content"} {
+		t.Run(scenario, func(t *testing.T) {
+			bundle, capture := nativeCandidateFixture(t)
+			app, _ := adapterFixture(t, nil, nil)
+			root := filepath.Join(os.Getenv("HOME"), ".codex", "skills")
+			write := func(name, content string) {
+				t.Helper()
+				path := filepath.Join(root, name)
+				if err := os.MkdirAll(filepath.Dir(path), 0700); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(path, []byte(content), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario != "generated-first-install" {
+				write("personal/SKILL.md", "original personal skill")
+				write(".system/openai-docs/SKILL.md", "version one")
+			}
+			observer := declaredCandidateObserver(t, app, bundle)
+			write(".system/openai-docs/SKILL.md", "version two")
+			write(".system/new/SKILL.md", "new bundled skill")
+			if scenario == "generated-symlink" {
+				outside := filepath.Join(t.TempDir(), "outside")
+				if err := os.WriteFile(outside, []byte("outside the inventory"), 0600); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(outside, filepath.Join(root, ".system", "external-link")); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if scenario == "personal-content" {
+				write("personal/SKILL.md", "changed personal skill")
+				err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--native-account-candidate", "--evaluation-observer", observer})
+				if err == nil || !strings.Contains(err.Error(), "identity mismatched (changed: skills)") {
+					t.Fatalf("personal skill mismatch not detected: %v", err)
+				}
+				if _, err := os.Stat(capture); !os.IsNotExist(err) {
+					t.Fatal("personal skill mismatch launched Desktop")
+				}
+				return
+			}
+			_, stop := liveDesktopFixture(t, app, bundle, capture, "--native-account-candidate", "--evaluation-observer", observer)
+			stop()
+			if scenario != "generated-first-install" {
+				if contents, err := os.ReadFile(filepath.Join(root, "personal/SKILL.md")); err != nil || string(contents) != "original personal skill" {
+					t.Fatal("personal skill changed")
+				}
+			}
+		})
+	}
+}
+
 func TestDesktopDeclaredCandidateVerifiedSystemSkills(t *testing.T) {
 	for _, scenario := range []string{"generated-refresh", "unknown-system-file", "modified-system-file", "personal-skill", "contract-drift", "engine-drift", "system-symlink", "forged-accepted-hash"} {
 		t.Run(scenario, func(t *testing.T) {
