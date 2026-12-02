@@ -40,7 +40,7 @@ main/Guardian pair, adapted route and support status before use.
 The picker shows supported and experimental pairs together. Support requires
 exact adapted main/Guardian evidence; CLI evidence cannot qualify a desktop pair.
 Experimental selections launch without an extra flag or confirmation. Esc cancels.
-`--allow-unverified` remains accepted for existing scripts but is unnecessary for desktop.
+Select a compatible model directly in the picker or with `--model`.
 Incompatible metadata disables entries with reasons. Empty catalogs, unavailable
 Guardians and provider errors stop before the picker starts.
 See the [universal picker contract](model-picker.md).
@@ -50,7 +50,7 @@ For example, select DeepSeek with the default GLM Flash Guardian:
 ```sh
 ./tofa launch codex-desktop --model deepseek-ai/DeepSeek-V4.1-Flash
 # Explicit alternative Guardian:
-./tofa launch codex-desktop --model deepseek-ai/DeepSeek-V4.1-Flash --guardian-model moonshotai/Kimi-K3 --allow-unverified
+./tofa launch codex-desktop --model deepseek-ai/DeepSeek-V4.1-Flash --guardian-model moonshotai/Kimi-K3
 ```
 
 Beyond the two supported pairs, metadata-compatible pairs among `zai-org/GLM-5.3-Flash`,

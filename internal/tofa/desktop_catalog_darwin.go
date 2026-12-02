@@ -58,7 +58,7 @@ func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, elec
 		if err != nil {
 			return "", err
 		}
-		status, err := selectionStatus("codex-desktop", "adapted", identity, guardian, true)
+		status, err := selectionStatus("codex-desktop", "adapted", identity, guardian)
 		if err != nil {
 			return "", err
 		}

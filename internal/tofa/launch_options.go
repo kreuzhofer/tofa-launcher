@@ -10,7 +10,7 @@ import (
 // An empty target represents the bare launch, whose target is still to be picked.
 type launchOptions struct {
 	model, guardian, project, bundle string
-	allow, direct, modelSelected     bool
+	direct, modelSelected            bool
 	extra                            []string
 	evaluation                       string
 	nativeAccountCandidate           bool
@@ -23,7 +23,7 @@ func parseLaunchOptions(target string, args []string) (launchOptions, error) {
 	fs.StringVar(&o.model, "model", "", "")
 	fs.StringVar(&o.guardian, "guardian-model", "", "")
 	fs.StringVar(&o.project, "project-id", "", "")
-	fs.BoolVar(&o.allow, "allow-unverified", false, "")
+	fs.Bool("allow-unverified", false, "") // Accepted for older scripts.
 	fs.StringVar(&o.evaluation, "evaluation-observer", "", "")
 	if target != "codex-desktop" {
 		fs.StringVar(&o.guardian, "evaluation-guardian-model", "", "")

@@ -39,16 +39,12 @@ func TestLaunchSupportRespectsVerifiedPlatform(t *testing.T) {
 				args = append(args, "--allow-unverified")
 			}
 			err := app.Run(args)
-			if test.supported || test.allow {
-				want := "Status: supported"
-				if !test.supported {
-					want = "Status: experimental"
-				}
-				if err != nil || !launched || !strings.Contains(output.String(), want) {
-					t.Fatalf("launch=%v err=%v output=%s", launched, err, &output)
-				}
-			} else if err == nil || launched || !strings.Contains(err.Error(), "--allow-unverified") {
-				t.Fatalf("unverified platform launched=%v err=%v", launched, err)
+			want := "Status: experimental"
+			if test.supported {
+				want = "Status: supported"
+			}
+			if err != nil || !launched || !strings.Contains(output.String(), want) {
+				t.Fatalf("launch=%v err=%v output=%s", launched, err, &output)
 			}
 		})
 	}
@@ -70,9 +66,9 @@ func TestLaunchSupportUsesExactRecordedCombination(t *testing.T) {
 		want  string
 	}{
 		{name: "verified pair", want: "Status: supported"},
-		{name: "different main", flags: []string{"--model", "deepseek-ai/DeepSeek-V4.1-Flash"}, want: "--allow-unverified"},
-		{name: "different Guardian", flags: []string{"--guardian-model", "moonshotai/Kimi-K3"}, want: "--allow-unverified"},
-		{name: "different route", flags: []string{"--direct"}, want: "--allow-unverified"},
+		{name: "different main", flags: []string{"--model", "deepseek-ai/DeepSeek-V4.1-Flash"}, want: "Status: experimental"},
+		{name: "different Guardian", flags: []string{"--guardian-model", "moonshotai/Kimi-K3"}, want: "Status: experimental"},
+		{name: "different route", flags: []string{"--direct"}, want: "Status: experimental"},
 		{name: "explicit opt-in", flags: []string{"--guardian-model", "moonshotai/Kimi-K3", "--allow-unverified"}, want: "Status: experimental"},
 	} {
 		t.Run(test.name, func(t *testing.T) {

@@ -2,6 +2,7 @@ package tofa
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"embed"
@@ -19,18 +20,17 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/term"
 )
 
 //go:embed assets/claude/*.mjs
 var claudeRelay embed.FS
 
-const claudeModel = "moonshotai/Kimi-K3.1-Pro"
-const claudeAlias = "nebius-kimi-k3-1-pro"
-
 // Limit the first experimental interface to the CLI modes exercised by the
 // integration. In particular client flags cannot replace the launch provider.
 func claudeArguments(extra []string) ([]string, error) {
-	values := map[string]bool{"--tools": true, "--allowedTools": true, "--output-format": true, "--session-id": true, "--resume": true, "--max-turns": true}
+	values := map[string]bool{"--effort": true, "--tools": true, "--allowedTools": true, "--output-format": true, "--session-id": true, "--resume": true, "--max-turns": true}
 	flags := map[string]bool{"--bare": true, "--print": true, "-p": true, "--verbose": true, "--include-partial-messages": true}
 	for i := 0; i < len(extra); i++ {
 		arg := extra[i]
@@ -46,19 +46,21 @@ func claudeArguments(extra []string) ([]string, error) {
 		}
 		return nil, fmt.Errorf("unsupported Claude CLI argument %q; see the experimental launch documentation", arg)
 	}
-	return append([]string{"--model", claudeAlias}, extra...), nil
+	return extra, nil
 }
 
-func claudeRouting(url, token string) map[string]string {
+func claudeRouting(url, token, alias string) map[string]string {
 	overrides := map[string]string{
 		"ANTHROPIC_AUTH_TOKEN":                     token,
 		"ANTHROPIC_BASE_URL":                       url,
 		"ANTHROPIC_API_KEY":                        "",
-		"ANTHROPIC_MODEL":                          claudeAlias,
-		"ANTHROPIC_DEFAULT_OPUS_MODEL":             claudeAlias,
-		"ANTHROPIC_DEFAULT_SONNET_MODEL":           claudeAlias,
-		"ANTHROPIC_DEFAULT_HAIKU_MODEL":            claudeAlias,
-		"CLAUDE_CODE_SUBAGENT_MODEL":               claudeAlias,
+		"ANTHROPIC_MODEL":                          alias,
+		"ANTHROPIC_DEFAULT_OPUS_MODEL":             alias,
+		"ANTHROPIC_DEFAULT_SONNET_MODEL":           alias,
+		"ANTHROPIC_DEFAULT_HAIKU_MODEL":            alias,
+		"CLAUDE_CODE_AUTO_MODE_SERVER":             "0",
+		"CLAUDE_CODE_AUTO_MODE_MODEL":              alias,
+		"CLAUDE_CODE_SUBAGENT_MODEL":               alias,
 		"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST":     "",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 		"API_RETRY_MAX_ATTEMPTS":                   "0",
@@ -90,12 +92,12 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	}
 	options := flags("launch claude")
 	model := options.String("model", "", "")
-	allow := options.Bool("allow-unverified", false, "")
+	options.Bool("allow-unverified", false, "")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
-	if *model != claudeModel || !*allow {
-		return errors.New("experimental Claude CLI requires --model " + claudeModel + " --allow-unverified")
+	if *model == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
+		return errors.New("noninteractive Claude launch requires --model ID")
 	}
 	child, err := claudeArguments(options.Args())
 	if err != nil {
@@ -129,9 +131,6 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if err != nil {
 		return err
 	}
-	if err = validateAvailableRole(models, "Claude main", *model); err != nil {
-		return err
-	}
 	endpoint := a.Endpoint
 	if endpoint == "" {
 		endpoint = Endpoint
@@ -150,6 +149,60 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 			return err
 		}
 	}
+	type catalogEntry struct {
+		Model
+		Known *modelMetadata `json:"known,omitempty"`
+	}
+	entries := make([]catalogEntry, 0, len(models))
+	for _, model := range models {
+		entry := catalogEntry{Model: model}
+		if known, err := metadataFor(model.ID); err == nil {
+			entry.Known = &known
+		}
+		entries = append(entries, entry)
+	}
+	catalogJSON, err := json.Marshal(entries)
+	if err != nil {
+		return err
+	}
+	inspect := exec.CommandContext(ctx, node, filepath.Join(scratch, "server.mjs"), "--models")
+	inspect.Dir = scratch
+	inspect.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch}
+	inspect.Stdin = bytes.NewReader(catalogJSON)
+	raw, err := inspect.Output()
+	if err != nil {
+		return errors.New("could not inspect the bundled Claude relay model catalog; verify Node.js 22 or newer")
+	}
+	var definitions []struct{ ID, Alias, Disabled string }
+	if err = json.Unmarshal(raw, &definitions); err != nil {
+		return fmt.Errorf("invalid Claude relay catalog: %w", err)
+	}
+	choices := make([]pickerChoice, 0, len(definitions))
+	for _, d := range definitions {
+		choices = append(choices, pickerChoice{identity: d.ID, status: "experimental (unverified)", disabled: d.Disabled})
+	}
+	if *model == "" {
+		*model, err = a.pickMainModel(ctx, choices, "Claude Code CLI", "Token Factory", "selected main model")
+		if err != nil {
+			return err
+		}
+	}
+	alias := ""
+	var selected catalogEntry
+	for i, d := range definitions {
+		if d.ID == *model {
+			if d.Disabled != "" {
+				return fmt.Errorf("Claude model %s: %s", *model, d.Disabled)
+			}
+			alias = d.Alias
+			selected = entries[i]
+			break
+		}
+	}
+	if alias == "" {
+		return fmt.Errorf("Claude model %s: not available in this project's catalog", *model)
+	}
+	child = append([]string{"--model", alias}, child...)
 	logDir := filepath.Join(s.Dir, "diagnostics", "claude")
 	if err = os.MkdirAll(logDir, 0700); err != nil {
 		return err
@@ -194,7 +247,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		cancel()
 	}()
 	defer func() { input.Close(); cancel(); <-exited }()
-	if err = json.NewEncoder(input).Encode(map[string]string{"endpoint": endpoint, "project": config.ProjectID, "key": key, "token": token, "model": *model}); err != nil {
+	if err = json.NewEncoder(input).Encode(map[string]any{"endpoint": endpoint, "project": config.ProjectID, "key": key, "token": token, "model": *model, "entry": selected}); err != nil {
 		return errors.New("Claude relay initialization failed")
 	}
 	var port int
@@ -210,8 +263,8 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return errors.New("Claude relay failed to start; verify Node.js 22 or newer")
 	}
 	fmt.Fprintln(os.Stderr, "TOFA experimental Claude Code CLI ·", *model, "· diagnostics:", logFile.Name())
-	routing := claudeRouting("http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), token)
-	settings, err := json.Marshal(map[string]any{"env": routing, "model": claudeAlias})
+	routing := claudeRouting("http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), token, alias)
+	settings, err := json.Marshal(map[string]any{"env": routing, "model": alias})
 	if err != nil {
 		return err
 	}

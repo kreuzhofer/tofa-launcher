@@ -55,8 +55,7 @@ _Avoid_: Available model as a synonym for supported model
 
 **Experimental selection**:
 Use of an available model in a target-client role whose compatibility has not
-yet been verified. Experimental status is shown explicitly. The desktop enables
-these choices by default; CLI selection requires explicit opt-in. Selection
+yet been verified. Experimental status is shown explicitly. Users can select compatible Experimental models directly in the picker or by ID. Selection
 requires sufficient model metadata and a compatible client contract; it does not
 establish support.
 

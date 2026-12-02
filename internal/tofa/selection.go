@@ -12,32 +12,21 @@ import (
 //go:embed assets/model-verification.json
 var verificationSnapshot []byte
 
-var errUnverifiedCombination = errors.New("unverified combination")
-
-func mainModelChoices(models []Model, target, route, guardian string, allow bool) ([]pickerChoice, error) {
+func mainModelChoices(models []Model, target, route, guardian string) ([]pickerChoice, error) {
 	if len(models) == 0 {
 		return nil, errors.New("no models available in this project's catalog")
 	}
 	choices := []pickerChoice{}
 	for _, model := range models {
-		status, err := selectionStatus(target, route, model.ID, guardian, allow)
-		if errors.Is(err, errUnverifiedCombination) {
-			continue
-		}
+		status, err := selectionStatus(target, route, model.ID, guardian)
 		if err != nil {
 			return nil, err
 		}
 		choice := pickerChoice{identity: model.ID, status: status}
 		if _, err := metadataFor(model.ID); err != nil {
-			if !allow {
-				continue
-			}
 			choice.disabled = err.Error()
 		}
 		choices = append(choices, choice)
-	}
-	if len(choices) == 0 {
-		return nil, errors.New("no supported main models for this target, route and Guardian; use --allow-unverified to inspect the available catalog for experimental selection")
 	}
 	return choices, nil
 }
@@ -61,7 +50,7 @@ func validateAvailableRole(models []Model, role, identity string) error {
 
 // A record approves a complete role combination; evidence for a main or a
 // Guardian in another launch does not transfer to this selection.
-func selectionStatus(target, route, main, guardian string, allow bool) (string, error) {
+func selectionStatus(target, route, main, guardian string) (string, error) {
 	var snapshot struct {
 		Records []struct {
 			Target, Route, Main, Guardian, Status, Evidence string
@@ -81,9 +70,6 @@ func selectionStatus(target, route, main, guardian string, allow bool) (string, 
 			}
 			return "supported", nil
 		}
-	}
-	if !allow {
-		return "", fmt.Errorf("%w for %s %s (main %s, Guardian %s); experimental selection requires --allow-unverified", errUnverifiedCombination, target, route, main, guardian)
 	}
 	return "experimental (unverified)", nil
 }
