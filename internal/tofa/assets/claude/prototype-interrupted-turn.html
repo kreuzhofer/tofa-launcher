@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Interrupted turns · Claude Desktop prototype</title>
+<style>
+*{box-sizing:border-box}body{max-width:48rem;margin:auto;padding:2rem 1rem 4rem;font:1rem/1.55 "Source Sans 3",system-ui,sans-serif;color:#17392f;background:#f8faf8}
+h1{font-size:clamp(2rem,6vw,3rem);line-height:1.1}h2{font-size:1.2rem;margin-top:1.7rem}dl{display:grid;grid-template-columns:1fr 1.5fr;gap:.45rem;background:white;border:1px solid #aebfb5;padding:1rem;margin:0}dd{font-weight:600;margin:0}
+button{border:1px solid #82998d;border-radius:.35rem;background:white;color:inherit;padding:.45rem .7rem;font:inherit;cursor:pointer;margin:.18rem}
+button[aria-pressed=true]{color:white;background:#235e48}button:disabled{opacity:.55;cursor:default}#outcome{min-height:3em;font-weight:600}
+</style>
+<main><h1>Retry an interrupted turn</h1>
+<p>This prototype asks whether Claude Desktop can retry an unanswered message after the launcher switches models. Each dispatch represents one simulated request to Token Factory.</p>
+<dl id="state"></dl><p id="outcome" role="status"></p>
+<h2>Try a turn</h2><div id="actions"></div>
+<h2>Walk through a case</h2><div id="cases"></div><p id="description"></p><div id="steps"></div></main>
+<script>
+const initial = () => ({launch:1, model:'GLM', chat:1, claims:{}, requests:[], outcome:'Ready to send the first turn.'});
+function transition(previous, action) {
+  const state = structuredClone(previous);
+  switch(action) {
+    case 'reset': return initial();
+    case 'relaunch':
+      state.launch++;
+      state.model = state.model === 'GLM' ? 'Kimi' : 'GLM';
+      state.outcome = 'Launcher restarted. The open chat still has its original identity.';
+      break;
+    case 'new':
+      state.chat++;
+      state.outcome = 'A new chat is ready.';
+      break;
+    case 'send':
+    case 'interrupt':
+      if (state.claims[state.chat] && state.claims[state.chat] !== state.launch) {
+        state.outcome = 'Refused before dispatch. Start a new chat for this launch.';
+        break;
+      }
+      state.claims[state.chat] = state.launch;
+      state.requests.push(state.model);
+      state.outcome = action === 'interrupt' ? 'Request sent. The answer was interrupted before it was recorded.' : 'Request sent. The model answered.';
+  }
+  return state;
+}
+</script>
+<script>
+const labels = {interrupt:'Send and interrupt',send:'Send first turn again',relaunch:'Relaunch with other model',new:'Open new chat',reset:'Reset'};
+const cases = [
+  ['Retry after switching','Watch the dispatch count when the second model receives a retry from the original chat.',['interrupt','relaunch','send']],
+  ['Retry within one launch','The same launcher can retry the interrupted request on its original model.',['interrupt','send']],
+  ['Start fresh','A new chat can send its first request through the second model.',['interrupt','relaunch','new','send']]
+];
+let state = initial(), selected = 0, progress = 0;
+const el = id => document.getElementById(id);
+function button(parent,label,click) {
+  const node=document.createElement('button');node.textContent=label;node.onclick=click;parent.append(node);return node;
+}
+function render() {
+  const claim = state.claims[state.chat];
+  const rows = [['Current launch',state.launch+' · '+state.model],['Open chat',state.chat],['Chat first sent in',claim ? 'Launch '+claim : 'No launch yet'],['Provider dispatches',state.requests.length+' · '+(state.requests.join(' → ') || 'None')]];
+  el('state').replaceChildren();
+  for (const [label,value] of rows) {
+    const term=document.createElement('dt'), detail=document.createElement('dd');
+    term.textContent=label;detail.textContent=value;el('state').append(term,detail);
+  }
+  el('outcome').textContent=state.outcome;
+  el('steps').replaceChildren();
+  el('description').textContent=selected===null ? 'Choose a case to restart its walkthrough.' : cases[selected][1];
+  [...el('cases').children].forEach((tab,i)=>tab.setAttribute('aria-pressed',String(i===selected)));
+  if(selected!==null) cases[selected][2].forEach((action,i)=>{
+    const step=button(el('steps'),(i+1)+'. '+labels[action],()=>{state=transition(state,action);progress++;render()});
+    step.disabled=i!==progress;
+  });
+}
+for(const [action,label] of Object.entries(labels)) button(el('actions'),label,()=>{selected=null;state=transition(state,action);render()});
+cases.forEach(([label],i)=>button(el('cases'),label,()=>{selected=i;progress=0;state=initial();render()}));
+render();
+</script></html>
