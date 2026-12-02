@@ -63,6 +63,8 @@ func TestClaudePublicLaunch(t *testing.T) {
 	defer server.Close()
 	t.Setenv("ANTHROPIC_API_KEY", "ordinary-test-key")
 	t.Setenv("CLAUDE_CODE_USE_BEDROCK", "1")
+	t.Setenv("CLAUDE_CODE_AUTO_MODE_SERVER", "1")
+	t.Setenv("CLAUDE_CODE_AUTO_MODE_MODEL", "ordinary-review-model")
 	t.Setenv("CLAUDE_CODE_USE_TEST_UNRELATED", "keep")
 	app := tofa.App{Dir: dir, Vault: v, Out: io.Discard, Endpoint: server.URL, RunClient: func(args, env []string) error {
 		values := map[string]string{}
@@ -78,6 +80,9 @@ func TestClaudePublicLaunch(t *testing.T) {
 		}
 		if values["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"] != "" {
 			t.Error("launcher overrides managed model settings")
+		}
+		if values["CLAUDE_CODE_AUTO_MODE_SERVER"] != "0" || values["CLAUDE_CODE_AUTO_MODE_MODEL"] != "nebius-kimi-k3-1-pro" {
+			t.Fatal("separate review requests must use the Token Factory model")
 		}
 		endpoint := values["ANTHROPIC_BASE_URL"]
 		if !strings.HasPrefix(endpoint, "http://127.0.0.1:") {

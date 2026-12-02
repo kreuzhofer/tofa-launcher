@@ -58,6 +58,8 @@ func claudeRouting(url, token string) map[string]string {
 		"ANTHROPIC_DEFAULT_OPUS_MODEL":             claudeAlias,
 		"ANTHROPIC_DEFAULT_SONNET_MODEL":           claudeAlias,
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL":            claudeAlias,
+		"CLAUDE_CODE_AUTO_MODE_SERVER":             "0",
+		"CLAUDE_CODE_AUTO_MODE_MODEL":              claudeAlias,
 		"CLAUDE_CODE_SUBAGENT_MODEL":               claudeAlias,
 		"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST":     "",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",

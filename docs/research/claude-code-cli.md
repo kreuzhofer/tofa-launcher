@@ -10,6 +10,12 @@ Ollama starts the installed Claude CLI with inherited terminal streams, a proces
 
 The executable embeds the pinned MIT-licensed NConnect translation functions. It needs no separate NConnect installation, shared daemon or shell configuration. The translator receives a disposable home. The fixed endpoint guard permits one upstream Chat Completions request per client Messages request. Claude owns local tool permissions. TOFA does not provide a Codex Guardian or change managed policy for this client. [Pinned NConnect source](https://github.com/Studio1-OSS/nconnect/tree/30d3c4906ce876b030c44204af11f794cc149037)
 
+## Auto mode review requests
+
+For each TOFA launch, the client gets `CLAUDE_CODE_AUTO_MODE_SERVER=0` and `CLAUDE_CODE_AUTO_MODE_MODEL` set to the relay’s launch-model alias. Claude Code sends the action and relevant transcript through its Messages connection. The relay translates the request to Token Factory Chat Completions. Claude Code interprets the returned text and decides whether to execute the tool. [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes#choose-the-classifier-model)
+
+A loopback experiment with Claude Code 2.1.334 exercised a Bash request to a local HTTP fixture. The client streamed coding turns and issued separate non-streaming review requests with no tools. The first review included a stop sequence, which reached the upstream as `stop`. Every observed upstream request used the selected Kimi model ID. An allow fixture executed the action once after one review. A deny fixture triggered two review calls and zero executions. Malformed text triggered ten review calls and zero executions. These counts describe the observed client version. The experiment establishes the wire contract and enforcement behaviour. It does not measure Kimi’s accuracy as a reviewer.
+
 ## Verification and limits
 
 A headless run through the public launch command used a fresh synthetic workspace. The installed Claude Code streamed a response, invoked Read, returned an unpredictable word from the file, and resumed the same session in a second CLI process. The resumed client streamed the correct word from conversation history. The scoped upstream probe observed the selected model and the tool result. The ordinary Claude configuration and credential file hashes compared equal before and after the check. Ordinary Claude subsequently reported an active login. Automated public-launch tests cover a rejected bearer token, rejected model switch and successful translation against an owned upstream.
