@@ -80,6 +80,38 @@
       "input_price": 1,
       "output_price": 3,
       "optional_controls_policy": "omit unverified Responses reasoning effort, summary and verbosity controls"
+    },
+    "moonshotai/Kimi-K3.1-Pro": {
+      "display_name": "Kimi-K3.1-Pro",
+      "context_window": 1048576,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "responses_api": true,
+      "function_calling": true,
+      "source": "https://tokenfactory.nebius.com/api/public/models_info",
+      "snapshot_date": "2026-11-18",
+      "context_source": "flavors[].max_model_len",
+      "output_ceiling": null,
+      "output_limit_policy": "8192 is the declared comparison request cap; no deployed maximum inferred",
+      "optional_controls_policy": "existing request adapter only; model compatibility remains experimental"
+    },
+    "deepseek-ai/DeepSeek-V4.1-Flash-1017": {
+      "display_name": "DeepSeek V4.1 Flash 1017",
+      "context_window": 1048576,
+      "input_modalities": [
+        "text",
+        "image"
+      ],
+      "responses_api": true,
+      "function_calling": true,
+      "source": "https://tokenfactory.nebius.com/api/public/models_info",
+      "snapshot_date": "2026-11-18",
+      "context_source": "flavors[].max_model_len",
+      "output_ceiling": null,
+      "output_limit_policy": "8192 is the declared comparison request cap; no deployed maximum inferred",
+      "optional_controls_policy": "existing request adapter only; model compatibility remains experimental"
     }
   }
 }

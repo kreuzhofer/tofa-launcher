@@ -4,9 +4,14 @@ A standalone launcher that connects an **already installed Codex CLI or the test
 macOS Codex desktop app** to Nebius Token Factory. It does not run models locally
 or install the target client.
 
-The current release is [v0.1.0-rc.14](https://github.com/kreuzhofer/tofa-launcher/releases/tag/v0.1.0-rc.14),
-an experimental prerelease with the macOS desktop integration. Release downloads
-are public; no GitHub account is needed to install.
+Find published builds and checksums on the [releases page](https://github.com/kreuzhofer/tofa-launcher/releases).
+The rc.19 candidate adds two Experimental main models. To select one in Codex CLI,
+use the exact ID returned by your project's catalog:
+
+```sh
+tofa launch codex --model moonshotai/Kimi-K3.1-Pro --allow-unverified
+tofa launch codex --model deepseek-ai/DeepSeek-V4.1-Flash-1017 --allow-unverified
+```
 
 - The desktop qualification covers ChatGPT 26.928.21956 (12404), Codex mode,
   bundled engine 0.159.2 on macOS 26.6.2 ARM64. Compatible newer clients are
@@ -18,8 +23,7 @@ are public; no GitHub account is needed to install.
   and Windows amd64 using synthetic state. Windows desktop and the separate
   real-account CLI platform qualification in #23 are not established by those checks.
 
-See the [rc14 release report](docs/releases/v0.1.0-rc.14.md) for published artifacts,
-first-use verification on macOS and Windows ARM64, and remaining CLI acceptance gates. [Desktop setup](docs/codex-desktop.md) explains the
+See the [rc.18 release report](docs/releases/v0.1.0-rc.18.md) for the preceding candidate’s macOS and Windows ARM64 qualification. [Desktop setup](docs/codex-desktop.md) explains the
 supported boundary, including explicit naming and compaction limitations.
 Historical CLI evidence remains in the [rc2 report](docs/releases/v0.1.0-rc.2.md).
 Claude, other desktop modes and browser OAuth remain outside the current scope.
@@ -83,13 +87,13 @@ Explicit versions remain available for prereleases, reproducible installs and
 rollback. Use the same tag for the installer download and its version argument:
 
 ```sh
-version=v0.1.0-rc.15
+version=v0.1.0-rc.19
 curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$version/install.sh" -o install.sh &&
   sh install.sh --version "$version"
 ```
 
 ```powershell
-$Version = 'v0.1.0-rc.15'
+$Version = 'v0.1.0-rc.19'
 $Installer = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop
 & ([scriptblock]::Create($Installer)) -Version $Version
 ```
@@ -126,7 +130,7 @@ On macOS/Linux, download the complete bundle, verify it, then use the matching
 installer with the downloaded assets:
 
 ```sh
-version=v0.1.0-rc.14
+version=v0.1.0-rc.19
 release_dir=$(mktemp -d)
 gh release download "$version" --repo kreuzhofer/tofa-launcher --dir "$release_dir" &&
   (cd "$release_dir" && shasum -a 256 -c SHA256SUMS) &&
@@ -139,7 +143,7 @@ are finished using this executable; replace `amd64` with `arm64` for Windows ARM
 (cross-build evidence only).
 
 ```powershell
-$Version = 'v0.1.0-rc.14'
+$Version = 'v0.1.0-rc.19'
 $Asset = "tofa_${Version}_windows_amd64.exe"
 $Download = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
 gh release download $Version --repo kreuzhofer/tofa-launcher --dir $Download --pattern $Asset --pattern SHA256SUMS
@@ -639,7 +643,7 @@ the completion result or cleanup errors.
 This works even if the installed binary is broken:
 
 ```sh
-version=v0.1.0-rc.14 # use the installed version, shown by tofa --version
+version=v0.1.0-rc.19 # use the installed version, shown by tofa --version
 curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$version/uninstall.sh" -o uninstall.sh &&
   sh uninstall.sh
 ```
@@ -653,7 +657,7 @@ the script retains recovery references and reports incomplete cleanup.
 This works even if the installed binary is broken:
 
 ```powershell
-$Version = 'v0.1.0-rc.14' # use the installed version, shown by tofa --version
+$Version = 'v0.1.0-rc.19' # use the installed version, shown by tofa --version
 $Uninstaller = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/uninstall.ps1" -ErrorAction Stop
 & ([scriptblock]::Create($Uninstaller))
 ```
