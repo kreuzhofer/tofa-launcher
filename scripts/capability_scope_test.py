@@ -93,7 +93,9 @@ class DeclaredScopeTests(unittest.TestCase):
                 change(following)
                 self.send(observer, following, 400 if name == 'turn-reuse' else 403)
                 self.assertEqual(len([entry for entry in seen if entry[0] == '/responses']), 1)
-                self.assertEqual(observer.reason, 'conflicting_review_origin' if name == 'turn-reuse' else 'scope_mismatch')
+                # The handler sends the rejection before recording its reason under this lock.
+                with observer.lock:
+                    self.assertEqual(observer.reason, 'conflicting_review_origin' if name == 'turn-reuse' else 'scope_mismatch')
 
     def test_terminal_newline_is_allowed_without_rewriting_switching_history(self):
         helper = boundary_tests.SplitAuthorizationTests()
