@@ -2,6 +2,7 @@
 import json
 import os
 import time
+import uuid
 import urllib.error
 import urllib.request
 import platform
@@ -33,9 +34,9 @@ class ClaudeDesktopLaunch(PickerFixture):
         profile_id = json.loads((self.lib / '_meta.json').read_text())['appliedId']
         return json.loads((self.lib / (profile_id + '.json')).read_text())
 
-    def send(self, profile, messages, tools=None, token=None):
+    def send(self, profile, messages, tools=None, token=None, session="a634d4ea-c6c4-420d-a07e-b592de92eb35"):
         body = {'model': profile['inferenceModels'][0]['name'], 'messages': messages,
-                'metadata': {'user_id': json.dumps({'session_id': 'a634d4ea-c6c4-420d-a07e-b592de92eb35'})},
+                'metadata': {'user_id': json.dumps({'session_id': session})},
                 'max_tokens': 64, 'stream': True}
         if tools:
             body['tools'] = tools
@@ -101,15 +102,44 @@ class ClaudeDesktopLaunch(PickerFixture):
         with self.assertRaises(urllib.error.HTTPError) as rejected:
             self.send(second, history)
         self.assertEqual(rejected.exception.code, 409)
+        rejected.exception.close()
         with self.assertRaises(urllib.error.HTTPError) as retired:
             self.send(second, prompt, token=first['inferenceGatewayApiKey'])
         self.assertEqual(retired.exception.code, 401)
-        self.assertIn(b'message_stop', self.send(second, prompt))
+        retired.exception.close()
+        self.assertIn(b'message_stop', self.send(second, prompt, session=str(uuid.uuid4())))
         self.assertEqual([r[2]['model'] for r in self.requests if r[2]], [GLM, KIMI])
         self.running.unlink()
         self.finish()
 
+    def test_interrupted_first_answer_cannot_retry_into_another_launch(self):
+        prompt = [{'role': 'user', 'content': 'interrupted first turn'}]
+        self.start(['launch', 'claude-desktop', '--model', GLM])
+        self.read_until('gateway ready')
+        self.reject_upstream = True
+        with self.assertRaises(urllib.error.HTTPError) as interrupted:
+            self.send(self.active_profile(), prompt)
+        self.assertEqual(interrupted.exception.code, 503)
+        interrupted.exception.close()
+        self.running.unlink()
+        self.finish()
+        self.reject_upstream = False
+        self.start(['launch', 'claude-desktop', '--model', KIMI])
+        self.read_until('gateway ready')
+        profile = self.active_profile()
+        with self.assertRaises(urllib.error.HTTPError) as rejected:
+            self.send(profile, prompt)
+        self.assertEqual(rejected.exception.code, 409)
+        rejected.exception.close()
+        self.assertEqual([body['model'] for _, _, body in self.requests if body], [GLM])
+        self.assertIn(b'message_stop', self.send(profile, prompt, session=str(uuid.uuid4())))
+        self.running.unlink()
+        self.finish()
+
     def respond(self, handler, body):
+        if getattr(self, 'reject_upstream', False):
+            handler.send_error(503)
+            return
         handler.send_response(200)
         handler.send_header('Content-Type', 'text/event-stream')
         handler.end_headers()

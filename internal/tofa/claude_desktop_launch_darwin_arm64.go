@@ -179,7 +179,7 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if endpoint == "" {
 		endpoint = Endpoint
 	}
-	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, selected, log, true)
+	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, selected, log, profile.dir)
 	if err != nil {
 		return err
 	}

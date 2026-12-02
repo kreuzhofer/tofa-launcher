@@ -43,7 +43,7 @@ async function fixture(t, respond) {
   t.after(async () => { relay.stdin.end(); await exited; });
   const reader = createInterface({input:relay.stdout});
   const ready = once(reader,'line');
-  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,desktopSlot:slot})+'\n');
+  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,desktopSlot:slot,sessionDirectory:dir})+'\n');
   const [port] = await ready;
   const url = 'http://127.0.0.1:'+port;
   const send = async (data, token='synthetic-local-secret', route='/v1/messages') => {
@@ -84,11 +84,11 @@ test('continuation requires a completed transcript from this launch', async t =>
   assert.equal((await f.send({stream:true})).status,200);
   assert.equal((await f.send({stream:true,messages:[...first,{...assistant,content:'other model reply'},messages[2]]})).status,409);
   assert.equal((await f.send({stream:true,messages,metadata:{user_id:'same-account-without-session'}})).status,409);
-  assert.equal((await f.send({stream:true,metadata:{}})).status,200);
+  assert.equal((await f.send({stream:true,metadata:{}})).status,409);
   assert.equal((await f.send({stream:true,messages,metadata:{}})).status,409);
   assert.equal((await f.send({stream:true,messages})).status,200);
-  assert.equal(f.calls.length,3);
-  assert.match(JSON.stringify(f.calls[2].body.messages),/synthetic-answer-marker/);
+  assert.equal(f.calls.length,2);
+  assert.match(JSON.stringify(f.calls[1].body.messages),/synthetic-answer-marker/);
 });
 
 test('private diagnostics distinguish setup traffic, rejected requests and completed user streams', async t => {
@@ -104,7 +104,7 @@ test('private diagnostics distinguish setup traffic, rejected requests and compl
   const log = f.logs();
   const closed = log.trim().split('\n').map(JSON.parse).filter(row => row.event === 'response_closed');
   assert.equal(closed.length,6);
-  assert.deepEqual(closed.map(r=>r.request_class),['rejected','setup_probe','unknown','unknown','unknown','user_turn']);
+  assert.deepEqual(closed.map(r=>r.request_class),['rejected','setup_probe','rejected','rejected','unknown','user_turn']);
   for (const row of closed) {
     assert.equal(row.slot,slot);
     assert.equal(row.model,model);

@@ -157,7 +157,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	defer logFile.Close()
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, selected, logFile, false)
+	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, selected, logFile, "")
 	if err != nil {
 		return err
 	}

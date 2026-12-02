@@ -31,3 +31,9 @@ the error identifies the affected filename. One version remains at the Desktop
 path. The other remains in the recovery directory at `mutation/candidate`.
 Save both privately and reconcile their settings before moving the candidate
 out of the recovery directory and repeating the recovery command.
+
+Before forwarding a first turn, the gateway creates an empty private marker
+under the recovery directory using a hash of the Desktop session ID. These
+markers survive recovery so a later launch can decline a retry from an earlier
+session even if its first answer was interrupted. Open a new conversation after
+relaunching. Markers contain no message content or credentials.

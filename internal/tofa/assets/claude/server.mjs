@@ -55,7 +55,7 @@ if (process.argv[2] === '--models') {
   lines.once('line', start);
 }
 function start(line) {
-  const {endpoint, project, key, token, model, entry, desktopSlot} = JSON.parse(line);
+  const {endpoint, project, key, token, model, entry, desktopSlot, sessionDirectory} = JSON.parse(line);
   const {alias, definition} = resolveEntry(entry ?? {id:model});
   if (definition.id !== model) throw Error('unsupported model');
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
@@ -83,7 +83,7 @@ function start(line) {
     }
     return result;
   };
-  const bindings = desktopSlot ? desktopBindings() : null;
+  const bindings = desktopSlot ? desktopBindings(sessionDirectory) : null;
   let active = false;
   const expected = Buffer.from('Bearer ' + token);
   const options = {apiKey:token, baseUrl:endpoint, modelId:desktopSlot ?? alias, targetModelId:model,

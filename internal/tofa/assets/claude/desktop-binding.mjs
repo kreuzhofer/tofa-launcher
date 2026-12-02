@@ -1,6 +1,9 @@
 // Desktop uses the same slot for different models. Keep only keyed transcript
 // fingerprints in memory. An unavailable or unrecognised history fails closed.
-import {createHmac,randomBytes} from 'node:crypto';
+import {createHash,createHmac,randomBytes} from 'node:crypto';
+
+import {closeSync,fsyncSync,openSync} from 'node:fs';
+import {join} from 'node:path';
 
 function canonical(_key, value) {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) return value;
@@ -28,7 +31,7 @@ export function desktopSession(body, headers) {
     }
   }
   return values.length && values.every(value => typeof value === 'string' && uuid.test(value) && value === values[0])
-    ? values[0] : null;
+    ? values[0].toLowerCase() : null;
 }
 
 // Called only after transcript admission. A session's matched history or its
@@ -71,13 +74,33 @@ function conversationMessages(messages, session) {
     ? messages.slice(0,-1) : messages;
 }
 
-export function desktopBindings() {
+export function desktopBindings(sessionDirectory) {
+  // A marker must survive a lost first answer and a launcher crash. Only this
+  // relay remembers which markers it created; older sessions fail closed.
+  const activeSessions = new Set();
+  function claim(session) {
+    if (activeSessions.has(session)) return null;
+    const name = 'session-' + createHash('sha256').update(session).digest('hex');
+    let marker;
+    try {
+      marker = openSync(join(sessionDirectory,name),'wx',0o600);
+    } catch (error) {
+      if (error.code === 'EEXIST') return 'previous_launch';
+      throw error;
+    }
+    try { fsyncSync(marker); } finally { closeSync(marker); }
+    const directory = openSync(sessionDirectory,'r');
+    try { fsyncSync(directory); } finally { closeSync(directory); }
+    activeSessions.add(session);
+    return null;
+  }
   const secret = randomBytes(32);
   const known = new Set();
   const digest = (messages, session) => createHmac('sha256', secret)
     .update(JSON.stringify([session,messages.map(normalized)],canonical)).digest('hex');
   return {
-    rejection({messages},session) {
+    rejection(body,session) {
+      let {messages} = body;
       if (!Array.isArray(messages) || !messages.length) return 'missing_messages';
       messages = conversationMessages(messages,session);
       if (messages.at(-1)?.role !== 'user') return 'last_role';
@@ -85,7 +108,9 @@ export function desktopBindings() {
         const content = messages[0].content;
         const fresh = typeof content === 'string' || (Array.isArray(content) && content.length > 0 &&
           content.every(block => ['text','image','document'].includes(block?.type)));
-        return fresh ? null : 'initial_blocks';
+        if (!fresh) return 'initial_blocks';
+        if (session) return claim(session);
+        return desktopRequestClass(body,session) === 'setup_probe' ? null : 'missing_session';
       }
       if (!session) return 'missing_session';
       if (messages.at(-2)?.role !== 'assistant') return 'previous_role';

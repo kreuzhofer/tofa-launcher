@@ -133,7 +133,7 @@ func (s *claudeRelaySession) Close() {
 	<-s.exited
 }
 
-func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, selected claudeRelaySelection, log *os.File, desktop bool) (_ *claudeRelaySession, resultErr error) {
+func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, selected claudeRelaySelection, log *os.File, desktopSessionDir string) (_ *claudeRelaySession, resultErr error) {
 	scratch, node := r.scratch, r.node
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
@@ -148,7 +148,7 @@ func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key s
 	}()
 	relay := exec.CommandContext(session, node, filepath.Join(scratch, "server.mjs"))
 	relay.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch, "NCONNECT_BACKGROUND_MODEL=off", "NCONNECT_STREAM_RETRIES=0"}
-	if desktop {
+	if desktopSessionDir != "" {
 		relay.Env = append(relay.Env, "NCONNECT_REQUEST_DIAGNOSTICS=0")
 	}
 	relay.Dir = scratch
@@ -187,8 +187,9 @@ func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key s
 		}
 	}()
 	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": selected.entry.ID, "entry": selected.entry}
-	if desktop {
+	if desktopSessionDir != "" {
 		config["desktopSlot"] = claudeDesktopSlot
+		config["sessionDirectory"] = desktopSessionDir
 	}
 	if err = json.NewEncoder(input).Encode(config); err != nil {
 		return nil, errors.New("Claude relay initialization failed")
