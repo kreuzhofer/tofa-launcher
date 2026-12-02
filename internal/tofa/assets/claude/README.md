@@ -13,8 +13,9 @@ cat > tofa-entry.ts <<'ENTRY'
 export {handleProxyRequest} from './packages/cli/src/lib/claude/proxy';
 export {resolveClaudeModel} from './packages/cli/src/lib/claude/defaults';
 ENTRY
+git apply /path/to/tofa/internal/tofa/assets/claude/single-request.patch
 bun build tofa-entry.ts --target=node --outfile=nconnect.mjs
 shasum -a 256 nconnect.mjs
 ```
 
-The expected SHA-256 digest is c8a29e4bedd74fec4dc768eae12b12ec9079d19ce883599f9d961842b1f6feda.
+The expected SHA-256 digest is b2b2ce3ad38d3d1b908c6c165a582e12ceb9dc70cc8e6261e8584ee2724486c4.

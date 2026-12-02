@@ -49,7 +49,7 @@ func claudeArguments(extra []string) ([]string, error) {
 	return append([]string{"--model", claudeAlias}, extra...), nil
 }
 
-func claudeEnvironment(url, token string) []string {
+func claudeRouting(url, token string) map[string]string {
 	overrides := map[string]string{
 		"ANTHROPIC_AUTH_TOKEN":                     token,
 		"ANTHROPIC_BASE_URL":                       url,
@@ -59,13 +59,17 @@ func claudeEnvironment(url, token string) []string {
 		"ANTHROPIC_DEFAULT_SONNET_MODEL":           claudeAlias,
 		"ANTHROPIC_DEFAULT_HAIKU_MODEL":            claudeAlias,
 		"CLAUDE_CODE_SUBAGENT_MODEL":               claudeAlias,
-		"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST":     "1",
+		"CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST":     "",
 		"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
 		"API_RETRY_MAX_ATTEMPTS":                   "0",
 	}
 	for _, provider := range []string{"BEDROCK", "VERTEX", "FOUNDRY", "ANTHROPIC_AWS", "ANTHROPIC_GOOGLE_CLOUD", "MANTLE", "GATEWAY"} {
 		overrides["CLAUDE_CODE_USE_"+provider] = ""
 	}
+	return overrides
+}
+
+func claudeEnvironment(overrides map[string]string) []string {
 	env := []string{}
 	for _, line := range os.Environ() {
 		name, _, _ := strings.Cut(line, "=")
@@ -165,7 +169,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	session, cancel := context.WithCancel(ctx)
 	defer cancel()
 	relay := exec.CommandContext(session, node, filepath.Join(scratch, "server.mjs"))
-	relay.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch, "NCONNECT_BACKGROUND_MODEL=off"}
+	relay.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch, "NCONNECT_BACKGROUND_MODEL=off", "NCONNECT_STREAM_RETRIES=0"}
 	relay.Dir = scratch
 	relay.ExtraFiles = []*os.File{logFile}
 	input, err := relay.StdinPipe()
@@ -206,7 +210,25 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return errors.New("Claude relay failed to start; verify Node.js 22 or newer")
 	}
 	fmt.Fprintln(os.Stderr, "TOFA experimental Claude Code CLI ·", *model, "· diagnostics:", logFile.Name())
-	env := claudeEnvironment("http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), token)
+	routing := claudeRouting("http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), token)
+	settings, err := json.Marshal(map[string]any{"env": routing, "model": claudeAlias})
+	if err != nil {
+		return err
+	}
+	settingsPath := filepath.Join(scratch, "settings.json")
+	if err = os.WriteFile(settingsPath, settings, 0600); err != nil {
+		return err
+	}
+	child = append([]string{"--settings", settingsPath}, child...)
+	env := claudeEnvironment(routing)
+	if a.RunClient == nil {
+		if err = verifyClaudeRoute(session, executable, settingsPath, env, routing); err != nil {
+			return err
+		}
+	}
+	if err = os.WriteFile(filepath.Join(scratch, "route-verified"), nil, 0600); err != nil {
+		return errors.New("could not activate the Claude relay")
+	}
 	if a.RunClient != nil {
 		return a.RunClient(child, env)
 	}

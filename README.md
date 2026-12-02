@@ -227,7 +227,7 @@ Install Claude Code and Node.js 22 or newer, sign in with `tofa auth login`, and
 tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified
 ```
 
-This experimental route uses your Token Factory project for inference. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. Start ordinary `claude` to use your usual provider again.
+This experimental route uses your Token Factory project for inference. Anthropic excludes non-Claude models from its gateway support. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. Start ordinary `claude` to use your usual provider again.
 
 For headless output, append `-- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 

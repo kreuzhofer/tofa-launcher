@@ -1,5 +1,5 @@
 // Received once over an inherited pipe. Closing the pipe ends this launch.
-import { writeSync } from 'node:fs';
+import { existsSync, writeSync } from 'node:fs';
 import http from 'node:http';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
@@ -41,6 +41,7 @@ function start(line) {
     }
     return result;
   };
+  let active = false;
   const expected = Buffer.from('Bearer ' + token);
   const options = {apiKey:token, baseUrl:endpoint, modelId:alias, targetModelId:model,
     modelName:alias, modelDefinition:definition, authToken:token};
@@ -52,10 +53,17 @@ function start(line) {
     try {
       const provided = Buffer.from(req.headers.authorization || '');
       if (provided.length !== expected.length || !timingSafeEqual(expected,provided)) return reject(401,'Unauthorized');
+      if (!active) active = existsSync('route-verified');
+      if (!active) return reject(503,'Waiting for route verification');
       const id = ++sequence;
       const began = Date.now();
+      let streamFailed = false;
+      res.once('tofaStreamFailure', status => {
+        streamFailed = true;
+        record({event:'stream_failed',request:id,status});
+      });
       res.once('close', () => record({event:'response_closed',request:id,status:res.statusCode,
-        complete:res.writableFinished,elapsed_ms:Date.now()-began}));
+        complete:!streamFailed && res.writableFinished,elapsed_ms:Date.now()-began}));
       const path = req.url.split('?')[0];
       if (req.method !== 'POST' || !['/v1/messages','/v1/messages/count_tokens'].includes(path)) return reject(404,'Unsupported route');
       const chunks = [];
@@ -71,7 +79,10 @@ function start(line) {
       if (!body || (body.model !== alias && body.model !== model)) return reject(400,'Select the launch model');
       const replay = Object.assign(Readable.from([bytes]),{url:req.url,headers:req.headers,method:req.method});
       await requests.run({sent:false,id},()=>handleProxyRequest(replay,res,options));
-    } catch {
+    } catch (error) {
+      if (!res.headersSent && Number.isInteger(error?.anthropicStatus) && error.anthropicStatus >= 400 && error.anthropicStatus <= 599) {
+        return reject(error.anthropicStatus,'Token Factory HTTP ' + error.anthropicStatus);
+      }
       record({event:'request_failed',category:'translation_or_transport'});
       if (res.headersSent) res.destroy(); else reject(502,'TOFA Claude request failed');
     }

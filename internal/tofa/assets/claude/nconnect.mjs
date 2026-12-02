@@ -1541,79 +1541,12 @@ async function sendTelemetryEvent(event, home = os2.homedir()) {
 
 // packages/cli/src/lib/context-fit.ts
 var APPROX_CHARS_PER_TOKEN = 4;
-var CONTEXT_LENGTH_RETRY_FLOOR = 1;
-var CONTEXT_OUTPUT_SAFETY_TOKENS = 512;
-var MAX_SAFETY_FRACTION = 0.2;
-var CONTEXT_RETRY_TRIM_EXTRA_TOKENS = 512;
 var TRIM_PRESERVED_PREFIX_CHARS = 4096;
-var MIN_PREFERRED_OUTPUT_TOKENS = 8000;
-var HARD_WARN_DROPPED_FRACTION = 0.5;
-var CONTEXT_FIT_MAX_ATTEMPTS = 6;
-var IMAGE_REMOVED_PLACEHOLDER = "[nconnect removed an older image to fit the model window]";
 var TRIM_MARKER = `
 [nconnect trimmed older context to fit the model window]
 `;
 function jsonByteLength(value) {
   return Buffer.byteLength(JSON.stringify(value), "utf8");
-}
-function parseNebiusContextLengthMaxTokens(message) {
-  const match = message.match(/maximum context length is\s+([\d,_]+)\s+tokens/is);
-  if (match) {
-    return parseTokenCount(match[1]);
-  }
-  const parentheticalMatch = message.match(/maximum context length\s*\(([\d,_]+)\)/is);
-  if (parentheticalMatch) {
-    return parseTokenCount(parentheticalMatch[1]);
-  }
-  const ofMatch = message.match(/maximum context length of\s+([\d,_]+)\s+tokens/is);
-  return parseTokenCount(ofMatch?.[1]);
-}
-function parseNebiusContextLengthInputTokens(message) {
-  const parentheticalMatch = message.match(/maximum context length is\s+[\d,_]+\s+tokens.*?\(([\d,_]+)\s+input\b/is);
-  if (parentheticalMatch) {
-    return parseTokenCount(parentheticalMatch[1]);
-  }
-  const vllmMessagesMatch = message.match(/you requested\s+[\d,_]+\s+tokens\s*\(\s*([\d,_]+)\s+in the messages\b/is);
-  if (vllmMessagesMatch) {
-    return parseTokenCount(vllmMessagesMatch[1]);
-  }
-  const countedMatch = message.match(/input token count\s*\(([\d,_]+)\)/is);
-  if (countedMatch) {
-    return parseTokenCount(countedMatch[1]);
-  }
-  const resolvedInputMatch = message.match(/request resolved to\s+([\d,_]+)\s+input tokens\b/is);
-  if (resolvedInputMatch) {
-    return parseTokenCount(resolvedInputMatch[1]);
-  }
-  const fromInputMatch = message.match(/([\d,_]+)\s+tokens from the input messages\b/is);
-  if (fromInputMatch) {
-    return parseTokenCount(fromInputMatch[1]);
-  }
-  const atLeastMatch = message.match(/prompt contains at least\s+([\d,_]+)\s+input tokens\b/is);
-  if (atLeastMatch) {
-    return parseTokenCount(atLeastMatch[1]);
-  }
-  const paramMatch = message.match(/parameter=input_tokens,\s*value=([\d,_]+)/is);
-  return parseTokenCount(paramMatch?.[1]);
-}
-function parseTokenCount(value) {
-  if (!value) {
-    return;
-  }
-  const parsed = Number.parseInt(value.replaceAll(/[,_]/g, ""), 10);
-  return Number.isFinite(parsed) ? parsed : undefined;
-}
-function contextLengthOverflow(message, model, payload) {
-  const reported = parseNebiusContextLengthInputTokens(message);
-  if (reported === undefined) {
-    return;
-  }
-  const contextTokens = parseNebiusContextLengthMaxTokens(message) ?? model.limit.context;
-  const estimated = payload ? estimateInputTokens(payload) : 0;
-  return { inputTokens: Math.max(reported, estimated), contextTokens };
-}
-function estimateInputTokens(payload) {
-  return Math.ceil(jsonByteLength(payload.messages ?? []) / APPROX_CHARS_PER_TOKEN);
 }
 function trimPayloadMessages(messages, requestedCharsToTrim) {
   if (!Array.isArray(messages) || requestedCharsToTrim <= 0) {
@@ -1681,146 +1614,6 @@ function trimOldContextText(text, requestedChars) {
     trimmedChars: Math.max(0, text.length - nextText.length)
   };
 }
-function stripOldImages(messages, keepMostRecent = 1) {
-  if (!Array.isArray(messages)) {
-    return;
-  }
-  const locations = [];
-  for (const message of messages) {
-    const record = asFitMessage(message);
-    if (!record || !Array.isArray(record.content)) {
-      continue;
-    }
-    record.content.forEach((part, index) => {
-      if (isImagePart(part)) {
-        locations.push({ parts: record.content, index });
-      }
-    });
-  }
-  if (locations.length <= keepMostRecent) {
-    return;
-  }
-  const toRemove = locations.slice(0, locations.length - keepMostRecent);
-  let removedParts = 0;
-  let freedChars = 0;
-  for (const location of toRemove) {
-    const before = jsonByteLength(location.parts[location.index]);
-    location.parts[location.index] = { type: "text", text: IMAGE_REMOVED_PLACEHOLDER };
-    const after = jsonByteLength(location.parts[location.index]);
-    freedChars += Math.max(0, before - after);
-    removedParts += 1;
-  }
-  return removedParts > 0 ? { removedParts, freedChars } : undefined;
-}
-function isImagePart(part) {
-  if (!part || typeof part !== "object") {
-    return false;
-  }
-  const record = part;
-  return record.type === "image_url" || record.type === "input_image" || record.image_url !== undefined;
-}
-function dropOldestTurns(messages, charsToFree) {
-  if (!Array.isArray(messages) || charsToFree <= 0) {
-    return;
-  }
-  let start = 0;
-  while (start < messages.length && asFitMessage(messages[start])?.role === "system") {
-    start += 1;
-  }
-  const boundaries = [];
-  for (let i = start;i < messages.length; i += 1) {
-    if (asFitMessage(messages[i])?.role === "user") {
-      boundaries.push(i);
-    }
-  }
-  if (boundaries.length <= 1) {
-    return;
-  }
-  let freedChars = 0;
-  let dropUpTo = start;
-  for (let k = 0;k < boundaries.length - 1; k += 1) {
-    if (freedChars >= charsToFree) {
-      break;
-    }
-    const blockEnd = boundaries[k + 1];
-    for (let i = dropUpTo;i < blockEnd; i += 1) {
-      freedChars += jsonByteLength(messages[i]);
-    }
-    dropUpTo = blockEnd;
-  }
-  const droppedMessages = dropUpTo - start;
-  if (droppedMessages <= 0) {
-    return;
-  }
-  messages.splice(start, droppedMessages);
-  return { droppedMessages, freedChars };
-}
-function newContextFitState(payload) {
-  const originalMaxTokens = typeof payload.max_tokens === "number" && Number.isFinite(payload.max_tokens) ? Math.max(CONTEXT_LENGTH_RETRY_FLOOR, Math.floor(payload.max_tokens)) : undefined;
-  return {
-    originalChars: jsonByteLength(payload.messages ?? []),
-    freedChars: 0,
-    attempts: 0,
-    ...originalMaxTokens !== undefined ? { originalMaxTokens } : {}
-  };
-}
-function applyContextFit(payload, message, model, state) {
-  const overflow = contextLengthOverflow(message, model, payload);
-  if (!overflow) {
-    return {
-      mutated: false,
-      freedChars: 0,
-      inputTokens: 0,
-      contextWindow: model.limit.context,
-      hard: false
-    };
-  }
-  const { inputTokens, contextTokens } = overflow;
-  const base = { inputTokens, contextWindow: contextTokens };
-  state.attempts += 1;
-  const safetyTokens = Math.min(CONTEXT_OUTPUT_SAFETY_TOKENS * 2 ** (state.attempts - 1), Math.floor(contextTokens * MAX_SAFETY_FRACTION));
-  const availableOutput = contextTokens - inputTokens - safetyTokens;
-  const currentMaxTokens = typeof payload.max_tokens === "number" ? payload.max_tokens : undefined;
-  const desiredMaxTokens = Math.min(state.originalMaxTokens ?? currentMaxTokens ?? model.limit.output, model.limit.output);
-  const minPreferredOutput = Math.min(desiredMaxTokens, MIN_PREFERRED_OUTPUT_TOKENS);
-  if (availableOutput >= minPreferredOutput) {
-    const nextMaxTokens = Math.max(CONTEXT_LENGTH_RETRY_FLOOR, Math.floor(availableOutput));
-    if (currentMaxTokens === undefined || nextMaxTokens < currentMaxTokens) {
-      payload.max_tokens = nextMaxTokens;
-      return { mutated: true, action: "max_tokens", freedChars: 0, hard: false, ...base };
-    }
-  }
-  if (currentMaxTokens !== desiredMaxTokens) {
-    payload.max_tokens = desiredMaxTokens;
-  }
-  const targetInputTokens = contextTokens - desiredMaxTokens - safetyTokens;
-  const tokensToFree = Math.max(1, inputTokens - targetInputTokens) + CONTEXT_RETRY_TRIM_EXTRA_TOKENS;
-  const payloadBytes = jsonByteLength({
-    messages: payload.messages,
-    tools: payload.tools,
-    tool_choice: payload.tool_choice
-  });
-  const realCharsPerToken = Math.max(1, payloadBytes / Math.max(1, inputTokens));
-  const charsToFree = Math.max(1, Math.ceil(tokensToFree * realCharsPerToken));
-  const stripped = stripOldImages(payload.messages, 1);
-  if (stripped) {
-    return finish(state, base, "strip_images", stripped.freedChars);
-  }
-  const trimmed = trimPayloadMessages(payload.messages, charsToFree);
-  if (trimmed) {
-    return finish(state, base, "trim_text", trimmed.trimmedChars);
-  }
-  const dropped = dropOldestTurns(payload.messages, charsToFree);
-  if (dropped) {
-    return finish(state, base, "drop_turns", dropped.freedChars);
-  }
-  return { mutated: false, freedChars: 0, hard: false, ...base };
-}
-function finish(state, base, action, freedChars) {
-  state.freedChars += freedChars;
-  const hard = state.originalChars > 0 && state.freedChars / state.originalChars > HARD_WARN_DROPPED_FRACTION;
-  return { mutated: true, action, freedChars, hard, ...base };
-}
 function emitContextTrimAlarm(info) {
   const severity = info.hard ? "DROPPED A LARGE PORTION of" : "trimmed";
   process.stderr.write(`nconnect: ${severity} ${info.trimmedChars} chars of conversation context ` + `to fit <${info.model}> window (${info.path} path${info.action ? `, ${info.action}` : ""}) ` + `- if you see this often, report it
@@ -1832,16 +1625,16 @@ function asFitMessage(value) {
 }
 
 // packages/cli/src/lib/claude/context-budget.ts
-var CONTEXT_LENGTH_RETRY_FLOOR2 = 1;
+var CONTEXT_LENGTH_RETRY_FLOOR = 1;
 var CONTEXT_INPUT_SAFETY_TOKENS = 4096;
-var CONTEXT_OUTPUT_SAFETY_TOKENS2 = 512;
+var CONTEXT_OUTPUT_SAFETY_TOKENS = 512;
 var CLAUDE_CODE_DEFAULT_MAX_OUTPUT_TOKENS2 = 32000;
 var DEFAULT_CLAUDE_NORMAL_MAX_OUTPUT_TOKENS = 28000;
 function clampRequestedMaxTokens(maxTokens, model) {
   if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens)) {
     return maxTokens;
   }
-  return Math.min(Math.max(CONTEXT_LENGTH_RETRY_FLOOR2, Math.floor(maxTokens)), model.limit.output);
+  return Math.min(Math.max(CONTEXT_LENGTH_RETRY_FLOOR, Math.floor(maxTokens)), model.limit.output);
 }
 function clampClaudeClientMaxTokens(maxTokens, model, options) {
   const clamped = clampRequestedMaxTokens(maxTokens, model);
@@ -1858,11 +1651,11 @@ function applyEstimatedContextBudget(payload, model, options, label, estimatedIn
     return;
   }
   const estimatedInputTokensWithHeadroom = estimatedInputTokens * 1.15;
-  if (currentMaxTokens <= model.limit.output && estimatedInputTokensWithHeadroom + currentMaxTokens + CONTEXT_OUTPUT_SAFETY_TOKENS2 < model.limit.context) {
+  if (currentMaxTokens <= model.limit.output && estimatedInputTokensWithHeadroom + currentMaxTokens + CONTEXT_OUTPUT_SAFETY_TOKENS < model.limit.context) {
     return;
   }
   let refinedInputTokens = estimatePayloadInputTokens(payload);
-  const reserveOverflowTokens = refinedInputTokens + currentMaxTokens + CONTEXT_OUTPUT_SAFETY_TOKENS2 - model.limit.context;
+  const reserveOverflowTokens = refinedInputTokens + currentMaxTokens + CONTEXT_OUTPUT_SAFETY_TOKENS - model.limit.context;
   if (reserveOverflowTokens > 0) {
     const trimmed = trimPayloadInputByApproxTokens(payload, reserveOverflowTokens);
     if (trimmed) {
@@ -1882,7 +1675,7 @@ function applyEstimatedContextBudget(payload, model, options, label, estimatedIn
       });
     }
   }
-  const availableOutputTokens = Math.max(CONTEXT_LENGTH_RETRY_FLOOR2, Math.floor(model.limit.context - refinedInputTokens - CONTEXT_OUTPUT_SAFETY_TOKENS2));
+  const availableOutputTokens = Math.max(CONTEXT_LENGTH_RETRY_FLOOR, Math.floor(model.limit.context - refinedInputTokens - CONTEXT_OUTPUT_SAFETY_TOKENS));
   const nextMaxTokens = Math.min(currentMaxTokens, model.limit.output, availableOutputTokens);
   if (nextMaxTokens >= currentMaxTokens) {
     return;
@@ -1908,7 +1701,7 @@ function finiteTokenCount2(value) {
   if (typeof value !== "number" || !Number.isFinite(value)) {
     return;
   }
-  return Math.max(CONTEXT_LENGTH_RETRY_FLOOR2, Math.floor(value));
+  return Math.max(CONTEXT_LENGTH_RETRY_FLOOR, Math.floor(value));
 }
 function estimatePayloadInputTokens(payload) {
   return Math.max(1, Math.ceil(jsonByteLength({
@@ -3178,75 +2971,8 @@ function resolveRequestDiagnosticsPath(home = nconnectHome2()) {
 
 // packages/cli/src/lib/nebius-client.ts
 var RETRYABLE_STATUSES = new Set([429, 503]);
-var MAX_RETRIES = 3;
-var DEFAULT_STREAM_RETRIES = 1;
 var DEFAULT_RESPONSE_HEADER_TIMEOUT_MS = 45000;
-var DEFAULT_FALLBACK_MODEL = "moonshotai/Kimi-K3.1-Pro";
-var DEFAULT_FALLBACK_COOLDOWN_MS = 60000;
 var unhealthySince = new Map;
-function fallbackModel() {
-  const raw = process.env.NCONNECT_FALLBACK_MODEL;
-  if (raw === undefined) {
-    return DEFAULT_FALLBACK_MODEL;
-  }
-  const trimmed = raw.trim();
-  const lower = trimmed.toLowerCase();
-  if (trimmed === "" || lower === "off" || lower === "none" || lower === "0") {
-    return;
-  }
-  return trimmed;
-}
-function fallbackCooldownMs() {
-  const raw = Number.parseInt(process.env.NCONNECT_FALLBACK_COOLDOWN_MS ?? "", 10);
-  return Number.isFinite(raw) && raw >= 0 ? raw : DEFAULT_FALLBACK_COOLDOWN_MS;
-}
-function markModelUnhealthy(model) {
-  unhealthySince.set(model, Date.now());
-}
-function isModelUnhealthy(model) {
-  const at = unhealthySince.get(model);
-  return at !== undefined && Date.now() - at < fallbackCooldownMs();
-}
-function withModelReplaced(body, model) {
-  try {
-    const parsed = JSON.parse(body);
-    parsed.model = model;
-    return JSON.stringify(parsed);
-  } catch {
-    return body;
-  }
-}
-function logFallback(reason, from, to) {
-  persistRequestDiagnostic({
-    phase: "fallback",
-    reason,
-    clientRequestId: randomUUID4(),
-    model: to,
-    error: reason === "circuit_open" ? `Model ${from} is in cooldown after a timeout; serving ${to} instead.` : `Model ${from} returned no response headers; failing over to ${to}.`
-  }).catch(() => {
-    return;
-  });
-}
-function withModelFallback(fetcher, signal) {
-  return async (body) => {
-    const fallback = fallbackModel();
-    const current = modelFromSerializedBody(body);
-    if (fallback && current && current !== fallback && isModelUnhealthy(current)) {
-      logFallback("circuit_open", current, fallback);
-      return fetcher(withModelReplaced(body, fallback));
-    }
-    try {
-      return await fetcher(body);
-    } catch (err) {
-      if (err instanceof NebiusResponseHeaderTimeoutError && !signal?.aborted && fallback && current && current !== fallback) {
-        markModelUnhealthy(current);
-        logFallback("header_timeout", current, fallback);
-        return fetcher(withModelReplaced(body, fallback));
-      }
-      throw err;
-    }
-  };
-}
 var responseDiagnostics = new WeakMap;
 
 class NebiusResponseHeaderTimeoutError extends Error {
@@ -3263,74 +2989,10 @@ function getNebiusResponseDiagnostics(response) {
   return responseDiagnostics.get(response);
 }
 async function postChatCompletion(payload, options, signal, fit) {
-  const doFetch = withModelFallback((body) => payload.stream === true ? streamFetchOnce(body, options, signal) : postChatCompletionOnce(body, options, signal), signal);
-  if (!fit) {
-    return doFetch(JSON.stringify(payload));
-  }
-  return fetchWithContextFit(payload, fit, doFetch);
-}
-async function postChatCompletionOnce(body, options, signal) {
-  for (let attempt = 0;attempt <= MAX_RETRIES; attempt += 1) {
-    let response;
-    try {
-      response = await fetchNebiusResponse(body, options, signal, attempt);
-    } catch (err) {
-      if (signal?.aborted) {
-        throw err;
-      }
-      if (err instanceof NebiusResponseHeaderTimeoutError) {
-        if (attempt < responseHeaderRetries()) {
-          await sleep(backoffMs(attempt), signal);
-          continue;
-        }
-        throw err;
-      }
-      if (attempt < MAX_RETRIES) {
-        await sleep(backoffMs(attempt), signal);
-        continue;
-      }
-      return syntheticOverloadedResponse(err instanceof Error ? err.message : String(err));
-    }
-    if (response.ok || !RETRYABLE_STATUSES.has(response.status) || attempt >= MAX_RETRIES) {
-      return response;
-    }
-    await response.arrayBuffer().catch(() => {
-      return;
-    });
-    await sleep(parseRetryAfter(response.headers.get("retry-after")) ?? backoffMs(attempt), signal);
-  }
-  return syntheticOverloadedResponse("Nebius request failed after retries.");
+  return fetchNebiusResponse(JSON.stringify(payload), options, signal, 0);
 }
 async function postChatCompletionStream(payload, options, signal, body, fit) {
-  const doFetch = withModelFallback((b) => streamFetchOnce(b, options, signal), signal);
-  if (body !== undefined || !fit) {
-    return doFetch(body ?? JSON.stringify(payload));
-  }
-  return fetchWithContextFit(payload, fit, doFetch);
-}
-async function streamFetchOnce(body, options, signal) {
-  const maxRetries = Math.max(streamRetries(), responseHeaderRetries());
-  for (let attempt = 0;attempt <= maxRetries; attempt += 1) {
-    let response;
-    try {
-      response = await fetchNebiusResponse(body, options, signal, attempt);
-    } catch (err) {
-      const allowedRetries = err instanceof NebiusResponseHeaderTimeoutError ? responseHeaderRetries() : streamRetries();
-      if (signal?.aborted || attempt >= allowedRetries) {
-        throw err;
-      }
-      await sleep(backoffMs(attempt), signal);
-      continue;
-    }
-    if (response.ok || !RETRYABLE_STATUSES.has(response.status) || attempt >= maxRetries) {
-      return response;
-    }
-    await response.arrayBuffer().catch(() => {
-      return;
-    });
-    await sleep(parseRetryAfter(response.headers.get("retry-after")) ?? backoffMs(attempt), signal);
-  }
-  throw new Error("Nebius stream request failed after retries.");
+  return fetchNebiusResponse(body ?? JSON.stringify(payload), options, signal, 0);
 }
 async function fetchNebiusResponse(body, options, signal, attempt) {
   const clientRequestId = randomUUID4();
@@ -3390,16 +3052,6 @@ function responseHeaderTimeoutMs() {
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? Math.max(100, parsed) : DEFAULT_RESPONSE_HEADER_TIMEOUT_MS;
 }
-function streamRetries() {
-  const raw = process.env.NCONNECT_STREAM_RETRIES;
-  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_STREAM_RETRIES;
-}
-function responseHeaderRetries() {
-  const raw = process.env.NCONNECT_RESPONSE_HEADER_RETRIES ?? process.env.NCONNECT_STREAM_RETRIES;
-  const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_STREAM_RETRIES;
-}
 function upstreamRequestId(response) {
   return response.headers.get("x-request-id") ?? response.headers.get("request-id") ?? response.headers.get("cf-ray") ?? undefined;
 }
@@ -3410,52 +3062,6 @@ function modelFromSerializedBody(body) {
   } catch {
     return;
   }
-}
-async function fetchWithContextFit(payload, fit, doFetch) {
-  let response = await doFetch(JSON.stringify(payload));
-  const state = newContextFitState(payload);
-  for (let attempt = 0;attempt < CONTEXT_FIT_MAX_ATTEMPTS; attempt += 1) {
-    if (response.ok || response.status !== 400) {
-      return response;
-    }
-    const text = await response.text();
-    const outcome = applyContextFit(payload, text, fit.modelDefinition, state);
-    if (!outcome.mutated) {
-      return rebuildJsonResponse(text, response.status);
-    }
-    if (fit.debug) {
-      process.stderr.write(`[nconnect proxy] context-fit retry (${outcome.action}): ` + `input ${outcome.inputTokens} tokens vs window ${outcome.contextWindow}
-`);
-    }
-    if (outcome.action !== "max_tokens") {
-      (fit.onContextTrim ?? emitContextTrimAlarm)({
-        path: "retry",
-        model: typeof payload.model === "string" ? payload.model : "",
-        trimmedChars: outcome.freedChars,
-        inputTokens: outcome.inputTokens,
-        contextWindow: outcome.contextWindow,
-        action: outcome.action,
-        hard: outcome.hard
-      });
-    }
-    response = await doFetch(JSON.stringify(payload));
-  }
-  if (!response.ok && response.status === 400) {
-    return rebuildJsonResponse(await response.text(), response.status);
-  }
-  return response;
-}
-function rebuildJsonResponse(body, status) {
-  return new Response(body, {
-    status,
-    headers: { "content-type": "application/json" }
-  });
-}
-function syntheticOverloadedResponse(message) {
-  return new Response(JSON.stringify({ error: { message } }), {
-    status: 503,
-    headers: { "content-type": "application/json" }
-  });
 }
 
 // packages/cli/src/lib/claude/nebius-call.ts
@@ -3680,7 +3286,7 @@ data: ${JSON.stringify(data)}
 
 // packages/cli/src/lib/nebius-stream.ts
 var DEFAULT_STREAM_IDLE_TIMEOUT_MS = 120000;
-var DEFAULT_STREAM_RETRIES2 = 1;
+var DEFAULT_STREAM_RETRIES = 1;
 
 class NebiusSseIdleTimeoutError extends Error {
   timeoutMs;
@@ -3724,7 +3330,7 @@ class NebiusSseRetryResponseError extends Error {
 }
 async function* readNebiusSseWithRetry(initialResponse, retry, options) {
   const idleTimeoutMs = streamIdleTimeoutMs();
-  const maxRetries = streamRetries2();
+  const maxRetries = streamRetries();
   let response = initialResponse;
   let attempt = 0;
   for (;; ) {
@@ -3830,10 +3436,10 @@ function streamIdleTimeoutMs() {
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
   return Number.isFinite(parsed) && parsed > 0 ? Math.max(100, parsed) : DEFAULT_STREAM_IDLE_TIMEOUT_MS;
 }
-function streamRetries2() {
+function streamRetries() {
   const raw = process.env.NCONNECT_STREAM_RETRIES ?? process.env.NCONNECT_CODEX_STREAM_IDLE_RETRIES;
   const parsed = raw ? Number.parseInt(raw, 10) : NaN;
-  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_STREAM_RETRIES2;
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : DEFAULT_STREAM_RETRIES;
 }
 
 // packages/cli/src/lib/claude/stream.ts
@@ -4036,6 +3642,7 @@ async function streamAnthropicFromNebius(res, body, options, signal, perf) {
       const mapped = await mapNebiusError(err.response);
       return failAnthropicStream(res, mapped.anthropicStatus, mapped.anthropicType, mapped.message);
     }
+    return failAnthropicStream(res, 502, "api_error", "Token Factory stream interrupted");
   }
   stopReason = mapStopReason(upstreamFinishReason, {
     outputTokens,
@@ -4548,6 +4155,7 @@ class StreamBlockManager {
   }
 }
 function failAnthropicStream(res, status, type, message) {
+  res.emit("tofaStreamFailure", status);
   writeSse(res, "error", { type: "error", error: { type, message } });
   res.end();
   return { ok: false, status, error: message };
