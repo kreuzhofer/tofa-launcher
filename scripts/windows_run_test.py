@@ -548,8 +548,14 @@ class RunTests(WindowsRunFixture):
         result, _, _ = self.invoke(command='recover')
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('active_invocation', result.stderr)
-        time.sleep(2)
-        recovered, _, state = self.invoke(command='recover')
+        self.state.with_name('release-transport').touch()
+        deadline = time.monotonic() + 10
+        while True:
+            recovered, _, state = self.invoke(command='recover')
+            if recovered.returncode == 0 or 'active_invocation' not in recovered.stderr:
+                break
+            self.assertLess(time.monotonic(), deadline, 'fixture transport did not release its lease')
+            time.sleep(0.05)
         self.assertEqual(recovered.returncode, 0, recovered.stderr)
         self.assertEqual(state['vms'][-1]['status'], 'stopped')
 

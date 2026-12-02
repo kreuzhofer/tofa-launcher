@@ -564,6 +564,11 @@ class BoundaryTests(unittest.TestCase):
             response = connection.getresponse()
             payload = response.read()
             self.assertEqual(response.status, status, payload)
+            # Rejections can reach the HTTP client while the request handler
+            # still holds the observer lock to commit its terminal state.
+            if status >= 400:
+                with observer.lock:
+                    return payload
             return payload
         finally:
             connection.close()

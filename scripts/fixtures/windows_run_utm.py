@@ -76,7 +76,11 @@ elif args[0] in ('start', 'stop', 'delete'):
         os.kill(os.getppid(), signal.SIGKILL)
         if state['mode'] == 'crash_with_inflight_transport':
             import time
-            time.sleep(2)
+            # Hold the inherited lease until the test has observed the refusal.
+            deadline = time.monotonic() + 15
+            release = path.with_name('release-transport')
+            while path.exists() and not release.exists() and time.monotonic() < deadline:
+                time.sleep(0.02)
 else:
     if state['mode'] == 'crash_during_trial' and args[:2] == ['file', 'pull'] and args[-1].endswith('task.json'):
         os.kill(os.getppid(), signal.SIGKILL)
