@@ -87,13 +87,13 @@ Explicit versions remain available for prereleases, reproducible installs and
 rollback. Use the same tag for the installer download and its version argument:
 
 ```sh
-version=v0.1.0-rc.19
+version=v0.1.0-rc.20
 curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$version/install.sh" -o install.sh &&
   sh install.sh --version "$version"
 ```
 
 ```powershell
-$Version = 'v0.1.0-rc.19'
+$Version = 'v0.1.0-rc.20'
 $Installer = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop
 & ([scriptblock]::Create($Installer)) -Version $Version
 ```
@@ -130,7 +130,7 @@ On macOS/Linux, download the complete bundle, verify it, then use the matching
 installer with the downloaded assets:
 
 ```sh
-version=v0.1.0-rc.19
+version=v0.1.0-rc.20
 release_dir=$(mktemp -d)
 gh release download "$version" --repo kreuzhofer/tofa-launcher --dir "$release_dir" &&
   (cd "$release_dir" && shasum -a 256 -c SHA256SUMS) &&
@@ -143,7 +143,7 @@ are finished using this executable; replace `amd64` with `arm64` for Windows ARM
 (cross-build evidence only).
 
 ```powershell
-$Version = 'v0.1.0-rc.19'
+$Version = 'v0.1.0-rc.20'
 $Asset = "tofa_${Version}_windows_amd64.exe"
 $Download = Join-Path $env:TEMP ([guid]::NewGuid().ToString('N'))
 gh release download $Version --repo kreuzhofer/tofa-launcher --dir $Download --pattern $Asset --pattern SHA256SUMS
@@ -218,6 +218,18 @@ covers macOS ARM64, Linux amd64 and Windows amd64. Maintainer qualification with
 real credential vaults and live Codex is recorded separately; native CI is not
 real-machine acceptance. Apple signing/notarization and Windows publisher signing
 are deferred, so record any platform prompts or blocks during qualification.
+
+## Claude Code CLI on macOS ARM64
+
+Install Claude Code and Node.js 22 or newer, sign in with `tofa auth login`, and run this command in your project:
+
+```sh
+tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified
+```
+
+This experimental route uses your Token Factory project for inference. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. Start ordinary `claude` to use your usual provider again.
+
+For headless output, append `-- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 
 ## Try the local build
 
@@ -643,7 +655,7 @@ the completion result or cleanup errors.
 This works even if the installed binary is broken:
 
 ```sh
-version=v0.1.0-rc.19 # use the installed version, shown by tofa --version
+version=v0.1.0-rc.20 # use the installed version, shown by tofa --version
 curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$version/uninstall.sh" -o uninstall.sh &&
   sh uninstall.sh
 ```
@@ -657,7 +669,7 @@ the script retains recovery references and reports incomplete cleanup.
 This works even if the installed binary is broken:
 
 ```powershell
-$Version = 'v0.1.0-rc.19' # use the installed version, shown by tofa --version
+$Version = 'v0.1.0-rc.20' # use the installed version, shown by tofa --version
 $Uninstaller = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/uninstall.ps1" -ErrorAction Stop
 & ([scriptblock]::Create($Uninstaller))
 ```

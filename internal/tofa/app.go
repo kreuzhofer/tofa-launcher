@@ -43,6 +43,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
   tofa models [--project-id ID]              List available models
+  tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified [-- ARGS]
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--allow-unverified] [--direct] [-- ARGS]
   tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--allow-unverified] [--app-bundle PATH]
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
@@ -270,6 +271,9 @@ func (a *App) ask(label string, secret bool) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 func (a *App) launch(ctx context.Context, s Store, args []string) (result error) {
+	if len(args) > 0 && args[0] == "claude" {
+		return a.launchClaude(ctx, s, args[1:])
+	}
 	if len(args) > 0 && args[0] == "codex-desktop" {
 		return a.launchDesktop(ctx, s, args[1:])
 	}
