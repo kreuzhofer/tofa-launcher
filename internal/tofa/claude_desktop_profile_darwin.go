@@ -150,6 +150,17 @@ func syncClaudeDir(path string) error {
 	defer f.Close()
 	return f.Sync()
 }
+
+const maxClaudeSettingsSize = 16 << 20
+
+func encodeClaudeSettings(obj map[string]any) ([]byte, error) {
+	data, err := json.MarshalIndent(obj, "", "  ")
+	if err == nil && len(data) > maxClaudeSettingsSize {
+		return nil, errors.New("generated Claude Desktop settings exceed 16 MiB")
+	}
+	return data, err
+}
+
 func readClaudeFile(path string) ([]byte, error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, os.ErrNotExist) {
@@ -158,7 +169,7 @@ func readClaudeFile(path string) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !info.Mode().IsRegular() || info.Size() > 16<<20 {
+	if !info.Mode().IsRegular() || info.Size() > maxClaudeSettingsSize {
 		return nil, fmt.Errorf("unsafe Claude Desktop file %s", filepath.Base(path))
 	}
 	return os.ReadFile(path)
@@ -300,8 +311,18 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 		return err
 	}
 	sets[profileLibrary]["entries"] = append(entries, entry)
+	outputs := make([][]byte, len(files))
 	for role := range files {
 		files[role].Set = sets[role]
+		obj, err := claudeObject(files[role].Before)
+		if err != nil {
+			return err
+		}
+		maps.Copy(obj, sets[role])
+		outputs[role], err = encodeClaudeSettings(obj)
+		if err != nil {
+			return err
+		}
 	}
 	receipt.Files = files
 	paths := p.paths(id)
@@ -328,14 +349,7 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 	p.activating = true
 	defer func() { p.activating = false }()
 	for i, path := range paths {
-		f := receipt.Files[i]
-		obj, _ := claudeObject(f.Before)
-		maps.Copy(obj, f.Set)
-		data, err := json.MarshalIndent(obj, "", "  ")
-		if err != nil {
-			return err
-		}
-		if err = p.persist(path, f.Before, data); err != nil {
+		if err = p.persist(path, files[i].Before, outputs[i]); err != nil {
 			return err
 		}
 	}
@@ -571,11 +585,16 @@ func (p *claudeDesktopProfile) restoreClaudeFile(path string, f claudeFile, inde
 			conflicts = append(conflicts, fmt.Errorf("ownership conflict in %s field %s", filepath.Base(path), key))
 		}
 	}
+	// A concurrent deletion leaves no owned fields to remove. Preserve the
+	// absence and report any conflict with values needed for restoration.
+	if raw == nil {
+		return errors.Join(conflicts...)
+	}
 	var result []byte
 	if reflect.DeepEqual(before, obj) {
 		result = f.Before
 	} else {
-		result, err = json.MarshalIndent(obj, "", "  ")
+		result, err = encodeClaudeSettings(obj)
 		if err != nil {
 			return err
 		}

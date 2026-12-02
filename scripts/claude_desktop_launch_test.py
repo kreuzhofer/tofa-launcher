@@ -152,6 +152,39 @@ class ClaudeDesktopLaunch(PickerFixture):
         event = {'choices': [{'index': 0, 'delta': delta, 'finish_reason': reason}]}
         handler.wfile.write(('data: '+json.dumps(event)+'\n\ndata: [DONE]\n\n').encode())
 
+    def test_explicit_acl_survives_launch_and_recovery(self):
+        subprocess.run(['/bin/chmod', '+a', 'everyone allow readattr', self.ordinary], check=True)
+        def acl():
+            return subprocess.check_output(['/bin/ls', '-lde', self.ordinary]).splitlines()[1:]
+        original_acl = acl()
+        self.assertTrue(original_acl)
+        self.start(['launch', 'claude-desktop', '--model', GLM])
+        self.read_until('gateway ready')
+        self.assertEqual(acl(), original_acl)
+        self.running.unlink()
+        self.finish()
+        self.assertEqual(acl(), original_acl)
+
+    def test_oversized_generated_settings_declined_before_profile_write(self):
+        # The input fits, but adding the deployment selector exceeds 16 MiB.
+        original = b'{"value":"' + b'x' * (16 * 1024 * 1024 - 20) + b'"}'
+        self.ordinary.write_bytes(original)
+        result = subprocess.run([self.binary, 'launch', 'claude-desktop', '--model', GLM],
+                                stdin=subprocess.DEVNULL, capture_output=True, env=self.env, timeout=30)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.ordinary.stat().st_size, len(original))
+        self.assertEqual(self.ordinary.read_bytes(), original)
+        self.assertFalse(self.lib.exists())
+        self.assertFalse(self.running.exists())
+
+    def test_recovery_preserves_deleted_ordinary_settings(self):
+        self.start(['launch', 'claude-desktop', '--model', GLM])
+        self.read_until('gateway ready')
+        self.ordinary.unlink()
+        self.running.unlink()
+        self.finish()
+        self.assertFalse(self.ordinary.exists())
+
     def test_missing_app_policy_model_and_startup_refusal(self):
         base = [self.binary, 'launch', 'claude-desktop', '--model']
         def rejected(model, expected):

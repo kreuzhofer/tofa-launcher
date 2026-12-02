@@ -1,12 +1,14 @@
 package tofa
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"syscall"
@@ -20,6 +22,8 @@ import (
 var errClaudeConcurrentEdit = errors.New("concurrent edit")
 
 type claudeFileStamp struct {
+	// Empty only in journals written before access metadata was recorded.
+	Access string `json:",omitempty"`
 	Device int32
 	Inode  uint64
 	Mode   os.FileMode
@@ -54,10 +58,30 @@ func stampClaudeFile(path string) (*claudeFileStamp, error) {
 	}
 	stat := info.Sys().(*syscall.Stat_t)
 	stamp := &claudeFileStamp{Device: stat.Dev, Inode: stat.Ino, Mode: info.Mode().Perm()}
+	// ls renders ACL entries after the file summary. Escape newlines in the
+	// pathname so only actual ACL entries participate in this comparison.
+	acl, err := exec.Command("/bin/ls", "-ldbne", path).Output()
+	if err != nil {
+		return nil, errors.New("could not read Claude Desktop access metadata")
+	}
+	_, entries, ok := bytes.Cut(acl, []byte("\n"))
+	if !ok {
+		return nil, errors.New("invalid Claude Desktop access metadata")
+	}
+	stamp.Access = fmt.Sprintf("%d:%d:%o:%x", stat.Uid, stat.Gid, stat.Mode, sha256.Sum256(entries))
 	copy(stamp.Digest[:], hash.Sum(nil))
 	return stamp, nil
 }
-func sameClaudeStamp(a, b *claudeFileStamp) bool { return a != nil && b != nil && *a == *b }
+func sameClaudeStamp(a, b *claudeFileStamp) bool {
+	if a == nil || b == nil {
+		return false
+	}
+	if a.Access == "" || b.Access == "" {
+		// Older in-flight journals contain only the original stamp fields.
+		return a.Device == b.Device && a.Inode == b.Inode && a.Mode == b.Mode && a.Digest == b.Digest
+	}
+	return *a == *b
+}
 func writeClaudeStage(path string, data []byte, mode os.FileMode) error {
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0600)
 	if err != nil {
@@ -72,6 +96,37 @@ func writeClaudeStage(path string, data []byte, mode os.FileMode) error {
 	}
 	return f.Sync()
 }
+
+// Clone the existing inode's metadata before replacing its contents. Darwin
+// copies extended attributes and, with CLONE_ACL, the original ACL.
+func replaceClaudeStage(src, stage string, data []byte) error {
+	fd, err := unix.Open(src, unix.O_RDONLY|unix.O_CLOEXEC|unix.O_NOFOLLOW|unix.O_NONBLOCK, 0)
+	if err != nil {
+		return err
+	}
+	defer unix.Close(fd)
+	var st unix.Stat_t
+	if err := unix.Fstat(fd, &st); err != nil {
+		return err
+	}
+	if st.Mode&unix.S_IFMT != unix.S_IFREG {
+		return errors.New("expected a regular Claude Desktop file")
+	}
+	const cloneACL = 0x0004 // Darwin sys/clonefile.h
+	if err := unix.Fclonefileat(fd, unix.AT_FDCWD, stage, cloneACL); err != nil {
+		return fmt.Errorf("could not preserve Claude Desktop file metadata: %w", err)
+	}
+	f, err := os.OpenFile(stage, os.O_WRONLY|os.O_TRUNC, 0)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Sync()
+}
+
 func (p *claudeDesktopProfile) mutationDir() string { return filepath.Join(p.dir, "mutation") }
 func (p *claudeDesktopProfile) appliedFile(id string, role int) string {
 	return filepath.Join(p.dir, fmt.Sprintf("applied-%s-%d", id, role))
@@ -137,15 +192,19 @@ func (p *claudeDesktopProfile) writeFile(path string, before, after []byte) (res
 		m.LaunchID = p.id
 	}
 	if after != nil {
-		mode := os.FileMode(0600)
-		if original != nil {
-			mode = original.Mode
+		if original == nil {
+			err = writeClaudeStage(stage, after, 0600)
+		} else {
+			err = replaceClaudeStage(path, stage, after)
 		}
-		if err = writeClaudeStage(stage, after, mode); err != nil {
+		if err != nil {
 			return err
 		}
 		if m.After, err = stampClaudeFile(stage); err != nil {
 			return err
+		}
+		if original != nil && m.After.Access != original.Access {
+			return errors.New("could not preserve Claude Desktop file access policy")
 		}
 	}
 	data, err := json.Marshal(m)
