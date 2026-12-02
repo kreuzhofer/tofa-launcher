@@ -76,7 +76,7 @@ func modelCatalogEntry(identity, guardian string) (map[string]any, error) {
 	entry := map[string]any{
 		"slug":                                 identity,
 		"display_name":                         candidate.DisplayName + " (Token Factory)",
-		"description":                          "Provider catalog snapshot 2026-09-23; experimental Codex integration",
+		"description":                          "Bundled provider metadata; experimental Codex integration",
 		"supported_reasoning_levels":           []any{},
 		"shell_type":                           "unified_exec",
 		"visibility":                           "list",

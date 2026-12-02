@@ -198,6 +198,8 @@ func TestCandidateLaunchUsesOwnScopedMetadata(t *testing.T) {
 		images  bool
 	}{
 		{"zai-org/GLM-5.3-Flash", 1024000, true},
+		{"moonshotai/Kimi-K3.1-Pro", 1048576, true},
+		{"deepseek-ai/DeepSeek-V4.1-Flash-1017", 1048576, true},
 		{"deepseek-ai/DeepSeek-V4.1-Flash", 1048000, true},
 		{"zai-org/GLM-5.3", 1024000, false},
 		{"nvidia/Nemotron-3-Ultra-550b-a55b", 1048576, false},
