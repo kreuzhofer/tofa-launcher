@@ -42,20 +42,44 @@ export function desktopRequestClass(body, session) {
   return 'unknown';
 }
 
+const blockTypes = new Set(['text','image','document','thinking','redacted_thinking','tool_use','tool_result',
+  'server_tool_use','tool_search_tool_result','tool_reference','web_search_tool_result','container_upload']);
+
+export function desktopRejectionShape(body, headers, session) {
+  const messages = Array.isArray(body.messages) ? body.messages : [];
+  // Bound both dimensions. Preserve first and latest entries of a long history.
+  const sample = messages.length <= 8 ? messages : [...messages.slice(0,4), ...messages.slice(-4)];
+  return {
+    message_count:messages.length,
+    roles:sample.map(m => ['user','assistant'].includes(m?.role) ? m.role : 'other'),
+    blocks:sample.map(m => typeof m?.content === 'string' ? ['string'] : Array.isArray(m?.content)
+      ? m.content.slice(0,8).map(block => blockTypes.has(block?.type) ? block.type : 'other') : ['other']),
+    block_counts:sample.map(m => Array.isArray(m?.content) ? m.content.length : typeof m?.content === 'string' ? 1 : 0),
+    stream:body.stream === true,
+    header_id_present:typeof headers['x-claude-code-session-id'] === 'string',
+    metadata_id_present:typeof body.metadata?.user_id === 'string',
+    session_valid:typeof session === 'string',
+  };
+}
+
 export function desktopBindings() {
   const secret = randomBytes(32);
   const known = new Set();
   const digest = (messages, session) => createHmac('sha256', secret)
     .update(JSON.stringify([session,messages.map(normalized)],canonical)).digest('hex');
   return {
-    admits({messages},session) {
-      if (!Array.isArray(messages) || !messages.length || messages.at(-1)?.role !== 'user') return false;
+    rejection({messages},session) {
+      if (!Array.isArray(messages) || !messages.length) return 'missing_messages';
+      if (messages.at(-1)?.role !== 'user') return 'last_role';
       if (messages.length === 1) {
         const content = messages[0].content;
-        return typeof content === 'string' || (Array.isArray(content) && content.length > 0 &&
+        const fresh = typeof content === 'string' || (Array.isArray(content) && content.length > 0 &&
           content.every(block => ['text','image','document'].includes(block?.type)));
+        return fresh ? null : 'initial_blocks';
       }
-      return session && messages.at(-2)?.role === 'assistant' && known.has(digest(messages.slice(0,-1),session));
+      if (!session) return 'missing_session';
+      if (messages.at(-2)?.role !== 'assistant') return 'previous_role';
+      return known.has(digest(messages.slice(0,-1),session)) ? null : 'unbound_transcript';
     },
     observe(res, {messages},session) {
       const blocks = [];

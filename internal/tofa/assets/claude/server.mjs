@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { desktopBindings, desktopSession, desktopRequestClass } from './desktop-binding.mjs';
+import { desktopBindings, desktopSession, desktopRejectionShape, desktopRequestClass } from './desktop-binding.mjs';
 import { handleProxyRequest, mapApiModel, resolveClaudeModel } from './nconnect.mjs';
 
 function logger(model, slot) {
@@ -124,7 +124,11 @@ function start(line) {
       if (!body || (desktopSlot ? body.model !== desktopSlot : body.model !== alias && body.model !== model)) return reject(400,'Select the launch model');
       if (bindings && path === '/v1/messages') {
         const session = desktopSession(body, req.headers);
-        if (!bindings.admits(body,session)) return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
+        const reason = bindings.rejection(body,session);
+        if (reason) {
+          record({event:'binding_rejected', request:id, reason, ...desktopRejectionShape(body,req.headers,session)});
+          return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
+        }
         requestClass = desktopRequestClass(body, session);
         if (session && body.stream === true) bindings.observe(res, body, session);
       }

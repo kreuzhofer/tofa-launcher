@@ -165,3 +165,21 @@ test('upstream refusal and truncated streams have no second dispatch', async t =
   assert.match(f.logs(),/"complete":false/);
   assert.doesNotMatch(f.logs(),/partial-stream-marker|raw-provider-error/);
 });
+
+test('rejected transcript diagnostics expose protocol shape without request data', async t => {
+  const f = await fixture(t);
+  f.activate();
+  const messages = [{role:'user',content:[{type:'text',text:'private-prompt'}]},
+    {role:'assistant',content:[{type:'tool_use',id:'private-id',name:'private-tool',input:{}}]},
+    {role:'user',content:[{type:'tool_result',content:'private-result'}, {type:'private-block-name'}]}];
+  assert.equal((await f.send({stream:true,messages})).status,409);
+  assert.equal(f.calls.length,0);
+  const event = f.logs().split('\n').filter(Boolean).map(JSON.parse).find(e=>e.event==='binding_rejected');
+  assert.ok(event);
+  assert.deepEqual(event.roles,['user','assistant','user']);
+  assert.deepEqual(event.blocks,[['text'],['tool_use'],['tool_result','other']]);
+  assert.equal(event.message_count,3);
+  assert.equal(event.session_valid,true);
+  assert.equal(event.reason,'unbound_transcript');
+  assert.doesNotMatch(f.logs(),/private-(prompt|id|tool|result|block-name)|12345678-4321/);
+});
