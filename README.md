@@ -224,12 +224,12 @@ are deferred, so record any platform prompts or blocks during qualification.
 Install Claude Code and Node.js 22 or newer, sign in with `tofa auth login`, and run this command in your project:
 
 ```sh
-tofa launch claude --model moonshotai/Kimi-K3.1-Pro
+tofa launch claude
 ```
 
-This experimental route uses your Token Factory project for inference. Anthropic excludes non-Claude models from its gateway support. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. TOFA’s local relay translates requests to Token Factory Chat Completions. For Auto mode, TOFA asks Claude Code to send its action-review requests through the same relay to Kimi. Claude Code evaluates the returned verdict and enforces permissions. You can select Manual with Shift+Tab. [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes#server-side-classifier-review) Start ordinary `claude` to use your usual provider again.
+This experimental route uses your Token Factory project for inference. Anthropic excludes non-Claude models from its gateway support. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. TOFA’s local relay translates requests to Token Factory Chat Completions. For Auto mode, TOFA asks Claude Code to send its action-review requests through the same relay to the selected model. Claude Code evaluates the returned verdict and enforces permissions. You can select Manual with Shift+Tab. [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes#server-side-classifier-review) Start ordinary `claude` to use your usual provider again.
 
-For headless output, append `-- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
+For headless output, use `tofa launch claude --model MODEL_ID -- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 
 ## Try the local build
 
@@ -272,7 +272,7 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 ./tofa auth logout
 ```
 
-In a terminal, run `tofa` and select **Codex CLI**, **Codex desktop** or **Claude Code CLI**. The Codex clients then show a model picker. On macOS ARM64, selecting Claude Code starts its Kimi K3.1 Pro route. Fresh setup and its catalog authentication happen before app selection;
+In a terminal, run `tofa` and select **Codex CLI**, **Codex desktop** or **Claude Code CLI**. Each client then shows a model picker. Claude Code offers project models its bundled relay can translate for text and tool use. Tab shows unavailable models and their reasons. Fresh setup and its catalog authentication happen before app selection;
 with a saved login, catalog discovery happens after app selection;
 Escape/Ctrl-C cancels either stage. Desktop requires the [minimum compatible macOS ARM64 app and engine](docs/codex-desktop.md#compatibility).
 

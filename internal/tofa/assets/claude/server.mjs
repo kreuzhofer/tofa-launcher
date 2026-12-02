@@ -1,21 +1,51 @@
 // Received once over an inherited pipe. Closing the pipe ends this launch.
-import { existsSync, writeSync } from 'node:fs';
+import { existsSync, readFileSync, writeSync } from 'node:fs';
 import http from 'node:http';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { handleProxyRequest, resolveClaudeModel } from './nconnect.mjs';
+import { handleProxyRequest, mapApiModel, resolveClaudeModel } from './nconnect.mjs';
 
 function record(event) {
   writeSync(3, JSON.stringify({utc:new Date().toISOString(), ...event})+'\n');
 }
-const lines = readline.createInterface({input: process.stdin});
-lines.once('close', () => process.exit(0));
-lines.once('line', start);
+function resolveEntry(entry) {
+  const {id, known, architecture, supported_features} = entry;
+  const [input, output] = (architecture?.modality ?? '').split('->');
+  if ((output && !output.split('+').includes('text')) || (input && !input.split('+').includes('text')) ||
+      (supported_features && !supported_features.includes('tools'))) {
+    throw Error('Requires text input, text output and tool calling.');
+  }
+  let bundled;
+  try { bundled = resolveClaudeModel(id); } catch { /* Consult the project catalog below. */ }
+  if (bundled) {
+    if (id === 'nconnect/auto' || bundled.definition.id !== id || !bundled.definition.tool_call) throw Error('Requires an exact, tool-capable chat model.');
+    return bundled;
+  }
+  if (!known && !(input && output && supported_features?.includes('tools'))) {
+    throw Error('Missing catalog metadata for text input, text output or tool calling.');
+  }
+  const definition = mapApiModel({...entry, context_length: entry.context_length || known?.context_window,
+    architecture: architecture ?? {modality: known.input_modalities.join('+')+'->text'},
+    supported_features: supported_features ?? ['tools']});
+  return {alias: id, definition};
+}
+
+if (process.argv[2] === '--models') {
+  const choices = JSON.parse(readFileSync(0, 'utf8')).map(entry => {
+    try { return {id: entry.id, alias: resolveEntry(entry).alias}; }
+    catch (error) { return {id: entry.id, disabled: error.message}; }
+  });
+  process.stdout.write(JSON.stringify(choices));
+} else {
+  const lines = readline.createInterface({input: process.stdin});
+  lines.once('close', () => process.exit(0));
+  lines.once('line', start);
+}
 function start(line) {
-  const {endpoint, project, key, token, model} = JSON.parse(line);
-  const {alias, definition} = resolveClaudeModel(model);
+  const {endpoint, project, key, token, model, entry} = JSON.parse(line);
+  const {alias, definition} = resolveEntry(entry ?? {id:model});
   if (definition.id !== model) throw Error('unsupported model');
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
   record({event:'start',model});
@@ -77,7 +107,10 @@ function start(line) {
       let body;
       try {body=JSON.parse(bytes)} catch {return reject(400,'Invalid JSON')}
       if (!body || (body.model !== alias && body.model !== model)) return reject(400,'Select the launch model');
-      const replay = Object.assign(Readable.from([bytes]),{url:req.url,headers:req.headers,method:req.method});
+      // Claude Code sends native effort in output_config. The pinned translator
+      // applies model-specific bounds to its reasoning_effort input.
+      if (typeof body.output_config?.effort === 'string') body.reasoning_effort = body.output_config.effort;
+      const replay = Object.assign(Readable.from([Buffer.from(JSON.stringify(body))]),{url:req.url,headers:req.headers,method:req.method});
       await requests.run({sent:false,id},()=>handleProxyRequest(replay,res,options));
     } catch (error) {
       if (!res.headersSent && Number.isInteger(error?.anthropicStatus) && error.anthropicStatus >= 400 && error.anthropicStatus <= 599) {

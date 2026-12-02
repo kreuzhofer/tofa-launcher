@@ -15,7 +15,9 @@ export {resolveClaudeModel} from './packages/cli/src/lib/claude/defaults';
 ENTRY
 git apply /path/to/tofa/internal/tofa/assets/claude/single-request.patch
 bun build tofa-entry.ts --target=node --outfile=nconnect.mjs
+# Expose the pinned catalog mapper for models added since the snapshot.
+printf '\nexport { mapApiModel };\n' >> nconnect.mjs
 shasum -a 256 nconnect.mjs
 ```
 
-The expected SHA-256 digest is b2b2ce3ad38d3d1b908c6c165a582e12ceb9dc70cc8e6261e8584ee2724486c4.
+The expected SHA-256 digest is 2a0ac53d68ba609701e6e7042d9cfb631ac95e58f314d3cbbe4b48618ef9c270.

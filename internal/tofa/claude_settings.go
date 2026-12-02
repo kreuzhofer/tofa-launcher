@@ -17,7 +17,7 @@ import (
 func verifyClaudeRoute(ctx context.Context, executable, settings string, env []string, routing map[string]string) error {
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, executable, "--bare", "--settings", settings, "--model", claudeAlias, "-p", "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
+	cmd := exec.CommandContext(ctx, executable, "--bare", "--settings", settings, "--model", routing["ANTHROPIC_MODEL"], "-p", "--no-session-persistence", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose")
 	cmd.Env = env
 	cmd.Stdin = strings.NewReader(`{"type":"control_request","request_id":"tofa-route","request":{"subtype":"get_settings"}}` + "\n")
 	out, err := cmd.StdoutPipe()
@@ -58,7 +58,7 @@ func verifyClaudeRoute(ctx context.Context, executable, settings string, env []s
 			continue
 		}
 		settings := response.Response.Response
-		if response.Response.Subtype != "success" || settings.Applied.Model != claudeAlias || settings.Applied.APIProvider != "firstParty" || settings.Effective.APIKeyHelper != "" {
+		if response.Response.Subtype != "success" || settings.Applied.Model != routing["ANTHROPIC_MODEL"] || settings.Applied.APIProvider != "firstParty" || settings.Effective.APIKeyHelper != "" {
 			break
 		}
 		for name, want := range routing {

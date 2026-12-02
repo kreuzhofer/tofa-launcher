@@ -43,7 +43,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
   tofa models [--project-id ID]              List available models
-  tofa launch claude [--model moonshotai/Kimi-K3.1-Pro] [-- ARGS]
+  tofa launch claude [--model ID] [-- ARGS]
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
   tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
@@ -66,8 +66,8 @@ Choose an available compatible model in the picker or with --model ID.
 Models in the catalog are not certified by availability.
 Fresh interactive launches run first-use setup and authenticate the catalog before selection.
 Existing logins skip setup. Interactive bare launches choose Codex CLI, Codex desktop or Claude Code CLI.
-For Codex, omit --model to choose its main model next; Up/Down and Enter select, Escape/Ctrl-C cancels.
-Codex scripts must supply --model ID. Claude Code uses Kimi K3.1 Pro. Saved model preferences never bypass the picker.
+Omit --model to choose its main model next; Up/Down and Enter select, Escape/Ctrl-C cancels.
+Scripts must supply --model ID. Saved model preferences never bypass the picker.
 Both selected roles must be available in the project and have compatible model metadata.
 Adapted Codex CLI and desktop launches default to Guardian zai-org/GLM-5.3-Flash; --guardian-model
 selects an override, with no Guardian prompt or substitution if unavailable.

@@ -4794,3 +4794,5 @@ export {
   handleProxyRequest,
   resolveClaudeModel
 };
+
+export { mapApiModel };

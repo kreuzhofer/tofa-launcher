@@ -21,7 +21,16 @@ func TestClaudePublicLaunch(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("first qualified platform")
 	}
-	const model = "moonshotai/Kimi-K3.1-Pro"
+	for _, tc := range []struct{ model, alias string }{
+		{"moonshotai/Kimi-K3.1-Pro", "nebius-kimi-k3-1-pro"},
+		{"zai-org/GLM-5.3-Flash", "nebius-glm-5-3-flash"},
+		{"deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash"},
+		{"example/new-chat-model", "example/new-chat-model"},
+	} {
+		t.Run(tc.model, func(t *testing.T) { testClaudePublicLaunch(t, tc.model, tc.alias) })
+	}
+}
+func testClaudePublicLaunch(t *testing.T, model, alias string) {
 	v := &vault{values: map[string]string{}}
 	dir := t.TempDir()
 	if err := (tofa.Store{Dir: dir, Vault: v}).Login("test-project", "saved-test-key", "keyring"); err != nil {
@@ -33,7 +42,11 @@ func TestClaudePublicLaunch(t *testing.T) {
 			t.Error("wrong upstream identity")
 		}
 		if r.URL.Path == "/models" {
-			fmt.Fprint(w, `{"data":[{"id":"moonshotai/Kimi-K3.1-Pro"}]}`)
+			if model == "example/new-chat-model" {
+				fmt.Fprintf(w, `{"data":[{"id":%q,"architecture":{"modality":"text->text"},"context_length":65536,"supported_features":["tools"]}]}`, model)
+			} else {
+				fmt.Fprintf(w, `{"data":[{"id":%q}]}`, model)
+			}
 			return
 		}
 		if r.URL.Path != "/chat/completions" {
@@ -41,6 +54,9 @@ func TestClaudePublicLaunch(t *testing.T) {
 		}
 		requests.Add(1)
 		body, _ := io.ReadAll(r.Body)
+		if (model == "moonshotai/Kimi-K3.1-Pro" || model == "zai-org/GLM-5.3-Flash") && strings.Contains(string(body), "effort-probe") && !strings.Contains(string(body), `"reasoning_effort":"high"`) {
+			t.Error("lost native Claude effort")
+		}
 		if !strings.Contains(string(body), model) {
 			t.Error("wrong upstream model")
 		}
@@ -58,7 +74,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
-		fmt.Fprint(w, `{"id":"chat-one","model":"moonshotai/Kimi-K3.1-Pro","choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1}}`)
+		fmt.Fprintf(w, `{"id":"chat-one","model":%q,"choices":[{"index":0,"message":{"role":"assistant","content":"hello"},"finish_reason":"stop"}],"usage":{"prompt_tokens":4,"completion_tokens":1}}`, model)
 	}))
 	defer server.Close()
 	t.Setenv("ANTHROPIC_API_KEY", "ordinary-test-key")
@@ -81,7 +97,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 		if values["CLAUDE_CODE_PROVIDER_MANAGED_BY_HOST"] != "" {
 			t.Error("launcher overrides managed model settings")
 		}
-		if values["CLAUDE_CODE_AUTO_MODE_SERVER"] != "0" || values["CLAUDE_CODE_AUTO_MODE_MODEL"] != "nebius-kimi-k3-1-pro" {
+		if values["CLAUDE_CODE_AUTO_MODE_SERVER"] != "0" || values["CLAUDE_CODE_AUTO_MODE_MODEL"] != alias {
 			t.Fatal("separate review requests must use the Token Factory model")
 		}
 		endpoint := values["ANTHROPIC_BASE_URL"]
@@ -92,7 +108,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 			token, model string
 			want         int
 		}{{"invalid", model, 401}, {values["ANTHROPIC_AUTH_TOKEN"], "auto", 400}, {values["ANTHROPIC_AUTH_TOKEN"], model, 200}} {
-			req, _ := http.NewRequest("POST", endpoint+"/v1/messages", strings.NewReader(fmt.Sprintf(`{"model":%q,"max_tokens":20,"messages":[{"role":"user","content":"hello"}]}`, tc.model)))
+			req, _ := http.NewRequest("POST", endpoint+"/v1/messages", strings.NewReader(fmt.Sprintf(`{"model":%q,"max_tokens":20,"output_config":{"effort":"high"},"messages":[{"role":"user","content":"effort-probe"}]}`, tc.model)))
 			req.Header.Set("Authorization", "Bearer "+tc.token)
 			res, err := http.DefaultClient.Do(req)
 			if err != nil {
@@ -129,7 +145,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 		}
 		return nil
 	}}
-	if err := app.Run([]string{"launch", "claude", "--model", model}); err != nil {
+	if err := app.Run([]string{"launch", "claude", "--model", model, "--", "--effort", "high"}); err != nil {
 		t.Fatal(err)
 	}
 	logs, _ := filepath.Glob(filepath.Join(dir, "diagnostics", "claude", "session-*.jsonl"))
@@ -169,11 +185,36 @@ func TestClaudeRejectsRoutingOverrides(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("first qualified platform")
 	}
-	for _, args := range [][]string{{"--model", ""}, {"--model", "other", "--allow-unverified"}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "--settings", "untrusted.json"}} {
+	for _, args := range [][]string{{"--model", ""}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "--settings", "untrusted.json"}} {
 		app := tofa.App{Dir: t.TempDir(), Out: io.Discard}
 		err := app.Run(append([]string{"launch", "claude"}, args...))
 		if err == nil || !strings.Contains(err.Error(), "Claude") {
 			t.Fatalf("expected early Claude option error, got %v", err)
+		}
+	}
+}
+
+func TestClaudeModelExclusions(t *testing.T) {
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		t.Skip("first qualified platform")
+	}
+	v := &vault{values: map[string]string{}}
+	dir := t.TempDir()
+	if err := (tofa.Store{Dir: dir, Vault: v}).Login("test-project", "saved-test-key", "keyring"); err != nil {
+		t.Fatal(err)
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/models" {
+			t.Error("unexpected inference")
+		}
+		fmt.Fprint(w, `{"data":[{"id":"zai-org/GLM-5.3-Flash","supported_features":[]},{"id":"audio","architecture":{"modality":"text->audio"},"supported_features":["tools"]},{"id":"unknown"}]}`)
+	}))
+	defer server.Close()
+	app := tofa.App{Dir: dir, Vault: v, Out: io.Discard, Endpoint: server.URL, RunClient: func(args, env []string) error { t.Fatal("unavailable selection launched"); return nil }}
+	for id, reason := range map[string]string{"zai-org/GLM-5.3-Flash": "tool calling", "audio": "text output", "unknown": "Missing catalog metadata", "absent": "not available"} {
+		err := app.Run([]string{"launch", "claude", "--model", id})
+		if err == nil || !strings.Contains(err.Error(), reason) {
+			t.Errorf("%s: %v", id, err)
 		}
 	}
 }

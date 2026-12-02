@@ -18,7 +18,7 @@ func (a *App) pickTargetClient(ctx context.Context) (string, error) {
 	choices := []pickerChoice{
 		{identity: "codex", name: "Codex CLI", description: "Terminal coding client."},
 		{identity: "codex-desktop", name: "Codex desktop", description: "Desktop app. DeepSeek and GLM 5.3 have supported model pairs."},
-		{identity: "claude", name: "Claude Code CLI", description: "Terminal coding client using Kimi K3.1 Pro through Token Factory."},
+		{identity: "claude", name: "Claude Code CLI", description: "Terminal coding client using a Token Factory model."},
 	}
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		choices[2].disabled = "requires macOS arm64"

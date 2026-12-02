@@ -643,8 +643,10 @@ else:
         self.start([])
         self.read_until('Claude Code')
         os.write(self.master, b'claude\r')
+        self.read_until('Experimental')
+        os.write(self.master, b'glm-5.3-flash\r')
         self.finish()
-        self.assertEqual(json.loads(self.marker.read_text())['model'], 'nebius-kimi-k3-1-pro')
+        self.assertEqual(json.loads(self.marker.read_text())['model'], 'nebius-glm-5-3-flash')
 
     def test_catalog_failure_never_launches(self):
         self.catalog_status = 503

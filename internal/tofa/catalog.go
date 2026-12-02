@@ -14,7 +14,12 @@ import (
 const Endpoint = "https://api.tokenfactory.nebius.com/v1"
 
 type Model struct {
-	ID string `json:"id"`
+	ID            string `json:"id"`
+	ContextLength int    `json:"context_length,omitempty"`
+	Architecture  *struct {
+		Modality string `json:"modality"`
+	} `json:"architecture,omitempty"`
+	SupportedFeatures []string `json:"supported_features"`
 }
 
 func (a *App) models(project, key string) ([]Model, error) {
