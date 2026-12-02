@@ -39,13 +39,13 @@ type App struct {
 
 const help = `tofa — Token Factory launcher (prototype)
 
-  tofa [--allow-unverified]                  Choose an app, then a main model
+  tofa                                       Choose an app, then a main model
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
   tofa models [--project-id ID]              List available models
-  tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified [-- ARGS]
-  tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--allow-unverified] [--direct] [-- ARGS]
-  tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--allow-unverified] [--app-bundle PATH]
+  tofa launch claude [--model moonshotai/Kimi-K3.1-Pro] [-- ARGS]
+  tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
+  tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
   tofa doctor                               Check local prerequisites; no inference
   tofa uninstall [--purge]                   Remove installation; optionally saved data
@@ -62,13 +62,12 @@ zai-org/GLM-5.3, moonshotai/Kimi-K3, each with zai-org/GLM-5.3-Flash Guardian
 on the adapted route. Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3
 with that Guardian and route. Other CLI combinations remain Experimental.
 See docs/evaluation/cli-windows-2026-10-05.md for baselines and evidence limits.
-Experimental CLI pairs need consent: confirm Y in the picker, or pass
---allow-unverified for explicit/scripted models.
+Choose an available compatible model in the picker or with --model ID.
 Models in the catalog are not certified by availability.
 Fresh interactive launches run first-use setup and authenticate the catalog before selection.
-Existing logins skip setup. Interactive bare launches choose Codex CLI or Codex desktop.
-Omit --model to choose its main model next; Up/Down and Enter select, Escape/Ctrl-C cancels.
-Scripts must supply --model ID. Saved model preferences never bypass the picker.
+Existing logins skip setup. Interactive bare launches choose Codex CLI, Codex desktop or Claude Code CLI.
+For Codex, omit --model to choose its main model next; Up/Down and Enter select, Escape/Ctrl-C cancels.
+Codex scripts must supply --model ID. Claude Code uses Kimi K3.1 Pro. Saved model preferences never bypass the picker.
 Both selected roles must be available in the project and have compatible model metadata.
 Adapted Codex CLI and desktop launches default to Guardian zai-org/GLM-5.3-Flash; --guardian-model
 selects an override, with no Guardian prompt or substitution if unavailable.
@@ -297,11 +296,11 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 		}
 	}
 	model, guardian, project := &options.model, &options.guardian, &options.project
-	allow, direct := &options.allow, &options.direct
+	direct := &options.direct
 	modelSelected, extra := options.modelSelected, options.extra
 
 	if !modelSelected && !term.IsTerminal(int(os.Stdin.Fd())) {
-		return errors.New("noninteractive launch requires --model ID; use tofa launch codex --model ID (and --allow-unverified for experimental selection); for first use, run tofa auth login in a terminal")
+		return errors.New("noninteractive launch requires --model ID; use tofa launch codex --model ID; for first use, run tofa auth login in a terminal")
 	}
 	if err := a.onboard(ctx, s, *project); err != nil {
 		return err
@@ -346,16 +345,14 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 		route = "direct"
 	}
 	if !modelSelected {
-		choices, err := mainModelChoices(models, "codex", route, *guardian, true)
+		choices, err := mainModelChoices(models, "codex", route, *guardian)
 		if err != nil {
 			return err
 		}
-		*model, err = a.pickMainModel(ctx, choices, "Codex CLI", route, *guardian, *allow)
+		*model, err = a.pickMainModel(ctx, choices, "Codex CLI", route, *guardian)
 		if err != nil {
 			return err
 		}
-		// The picker requires explicit consent for experimental selections.
-		*allow = true
 	}
 	if err := validateAvailableRole(models, "main", *model); err != nil {
 		return err
@@ -364,7 +361,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 	if err != nil {
 		return err
 	}
-	status, err := selectionStatus("codex", route, *model, *guardian, *allow)
+	status, err := selectionStatus("codex", route, *model, *guardian)
 	if err != nil {
 		return err
 	}

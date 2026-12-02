@@ -89,13 +89,13 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return errors.New("experimental Claude CLI requires macOS arm64")
 	}
 	options := flags("launch claude")
-	model := options.String("model", "", "")
-	allow := options.Bool("allow-unverified", false, "")
+	model := options.String("model", claudeModel, "")
+	options.Bool("allow-unverified", false, "")
 	if err := options.Parse(args); err != nil {
 		return err
 	}
-	if *model != claudeModel || !*allow {
-		return errors.New("experimental Claude CLI requires --model " + claudeModel + " --allow-unverified")
+	if *model != claudeModel {
+		return errors.New("experimental Claude CLI requires --model " + claudeModel)
 	}
 	child, err := claudeArguments(options.Args())
 	if err != nil {

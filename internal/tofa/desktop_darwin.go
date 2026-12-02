@@ -231,11 +231,11 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 		return err
 	}
 	if !modelSelected {
-		choices, err := mainModelChoices(models, "codex-desktop", "adapted", *guardian, true)
+		choices, err := mainModelChoices(models, "codex-desktop", "adapted", *guardian)
 		if err != nil {
 			return err
 		}
-		*model, err = a.pickMainModel(ctx, choices, "Codex desktop", "adapted", *guardian, true)
+		*model, err = a.pickMainModel(ctx, choices, "Codex desktop", "adapted", *guardian)
 		if err != nil {
 			return err
 		}
@@ -243,7 +243,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	if err := validateAvailableRole(models, "main", *model); err != nil {
 		return err
 	}
-	status, err := selectionStatus("codex-desktop", "adapted", *model, *guardian, true)
+	status, err := selectionStatus("codex-desktop", "adapted", *model, *guardian)
 	if err != nil {
 		return err
 	}

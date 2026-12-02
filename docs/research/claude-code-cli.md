@@ -19,7 +19,7 @@ The first candidate qualifies text, a local read tool and resumed conversation. 
 After the TOFA flags and a literal `--`, the initial CLI supports a final prompt and the flags `--bare`, `--print`/`-p`, `--verbose`, `--include-partial-messages`, `--tools`, `--allowedTools`, `--output-format`, `--session-id`, `--resume` and `--max-turns`. For example:
 
 ```sh
-tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified -- --print "Summarize this project."
+tofa launch claude --model moonshotai/Kimi-K3.1-Pro -- --print "Summarize this project."
 ```
 
 TOFA prints a per-launch JSONL diagnostics path to stderr under its configuration directory in diagnostics/claude. It records model, UTC time, per-launch request number, HTTP status, elapsed time and completion state. Prompts, tool content, responses and credentials are excluded. The files are private to the local user and can be removed after investigation.

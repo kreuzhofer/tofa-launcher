@@ -171,7 +171,7 @@ func TestQualifiedCLIPairsUsePlatformScopedSupport(t *testing.T) {
 					if err != nil || !launched || !strings.Contains(out.String(), "Status: supported") {
 						t.Fatalf("launch=%v err=%v output=%s", launched, err, out)
 					}
-				} else if err == nil || launched || !strings.Contains(err.Error(), "--allow-unverified") {
+				} else if err != nil || !launched || !strings.Contains(out.String(), "Status: experimental") {
 					t.Fatalf("unverified launch=%v err=%v", launched, err)
 				}
 			})
@@ -179,7 +179,7 @@ func TestQualifiedCLIPairsUsePlatformScopedSupport(t *testing.T) {
 	}
 }
 
-func TestFailedCLIMainsStillRequireExperimentalOptIn(t *testing.T) {
+func TestUnqualifiedCLIMainsLaunchAsExperimental(t *testing.T) {
 	for _, main := range []string{"zai-org/GLM-5.3-Flash", "nvidia/Nemotron-3-Ultra-550b-a55b"} {
 		t.Run(main, func(t *testing.T) {
 			app, out := adapterFixture(t, nil, nil)
@@ -191,10 +191,7 @@ func TestFailedCLIMainsStillRequireExperimentalOptIn(t *testing.T) {
 			launched := false
 			app.RunClient = func([]string, []string) error { launched = true; return nil }
 			args := []string{"launch", "codex", "--model", main}
-			if err := app.Run(args); err == nil || launched || !strings.Contains(err.Error(), "--allow-unverified") {
-				t.Fatalf("unverified launch=%v err=%v", launched, err)
-			}
-			if err := app.Run(append(args, "--allow-unverified")); err != nil || !launched || !strings.Contains(out.String(), "Status: experimental") {
+			if err := app.Run(args); err != nil || !launched || !strings.Contains(out.String(), "Status: experimental") {
 				t.Fatalf("explicit experimental launch=%v err=%v output=%s", launched, err, out)
 			}
 		})
@@ -206,7 +203,7 @@ func TestHelpExplainsGuardianSelectionContract(t *testing.T) {
 	if err := app.Run([]string{"--help"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--guardian-model ID", "zai-org/GLM-5.3-Flash", "native reviewer", "metadata", "--allow-unverified", "deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3", "Supported desktop pairs", "Supported CLI mains on macOS ARM64", "Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3", "Other CLI combinations remain Experimental", "Desktop naming uses nvidia/Nemotron-3_5-Lightning independently", "Choose an app, then a main model", "Fresh interactive launches run first-use setup", "authenticate the catalog before selection", "Interactive bare launches choose Codex CLI or Codex desktop"} {
+	for _, want := range []string{"--guardian-model ID", "zai-org/GLM-5.3-Flash", "native reviewer", "metadata", "deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3", "Supported desktop pairs", "Supported CLI mains on macOS ARM64", "Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3", "Other CLI combinations remain Experimental", "Desktop naming uses nvidia/Nemotron-3_5-Lightning independently", "Choose an app, then a main model", "Fresh interactive launches run first-use setup", "authenticate the catalog before selection", "Interactive bare launches choose Codex CLI, Codex desktop or Claude Code CLI"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help missing %q", want)
 		}

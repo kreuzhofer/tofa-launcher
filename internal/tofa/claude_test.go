@@ -124,7 +124,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 		}
 		return nil
 	}}
-	if err := app.Run([]string{"launch", "claude", "--model", model, "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "claude", "--model", model}); err != nil {
 		t.Fatal(err)
 	}
 	logs, _ := filepath.Glob(filepath.Join(dir, "diagnostics", "claude", "session-*.jsonl"))
@@ -164,7 +164,7 @@ func TestClaudeRejectsRoutingOverrides(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("first qualified platform")
 	}
-	for _, args := range [][]string{{}, {"--model", "other", "--allow-unverified"}, {"--model", "moonshotai/Kimi-K3.1-Pro"}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "--settings", "untrusted.json"}} {
+	for _, args := range [][]string{{"--model", ""}, {"--model", "other", "--allow-unverified"}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "--settings", "untrusted.json"}} {
 		app := tofa.App{Dir: t.TempDir(), Out: io.Discard}
 		err := app.Run(append([]string{"launch", "claude"}, args...))
 		if err == nil || !strings.Contains(err.Error(), "Claude") {

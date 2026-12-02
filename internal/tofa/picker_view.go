@@ -16,16 +16,14 @@ type pickerChoice struct {
 // pickerView contains presentation state only; launch eligibility remains in the
 // selection policy and is checked again by the launcher after confirmation.
 type pickerView struct {
-	confirmExperimental bool
-	confirming          *pickerChoice
-	choices             []pickerChoice
-	apps                bool
-	query               string
-	unavailable         bool
-	cursor, first       int
-	details             bool
-	detailOffset        int
-	notice              string
+	choices       []pickerChoice
+	apps          bool
+	query         string
+	unavailable   bool
+	cursor, first int
+	details       bool
+	detailOffset  int
+	notice        string
 }
 
 func (p *pickerView) matches() []pickerChoice {
@@ -129,19 +127,6 @@ func (p *pickerView) frame(width, height int, targetName, route, guardian string
 		return "\x1b[" + code + "m" + text + "\x1b[0m"
 	}
 	line := func(text string) string { return "  " + clipPickerText(text, contentWidth) }
-	if p.confirming != nil {
-		if guardian == "" {
-			guardian = "native reviewer"
-		}
-		text := "Launch experimental selection?\n\n" + targetName + " / " + route +
-			"\nMain: " + p.confirming.identity + "\nGuardian: " + guardian +
-			"\n\nThis combination has not passed the support gate.\nLaunch once? Y = yes; N/Enter = back; Esc = cancel"
-		rows := wrapPickerText(text, contentWidth)
-		for i := range rows {
-			rows[i] = line(rows[i])
-		}
-		return rows
-	}
 	noun := "model"
 	title := "Choose a main model"
 	subtitle := targetName + "  /  " + route

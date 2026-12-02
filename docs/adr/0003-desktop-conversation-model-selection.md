@@ -7,7 +7,7 @@ Experimental without additional opt-in. A conversation keeps its recorded main
 and provider across launches, and explicit in-conversation selection changes its
 main for subsequent turns without changing its identity, history or provider.
 This supersedes ADR 0001's original-main relaunch restriction and the desktop
-experimental opt-in rule; CLI experimental selection retains its existing policy.
+experimental opt-in rule; the subsequent CLI selection policy also treats an explicit model choice as sufficient.
 
 The current project's eligible catalog bounds ordinary chat routing. The
 configured launch Guardian applies to every Token Factory main, including when

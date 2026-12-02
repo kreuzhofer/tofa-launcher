@@ -16,17 +16,19 @@ import (
 
 func (a *App) pickTargetClient(ctx context.Context) (string, error) {
 	choices := []pickerChoice{
-		{identity: "codex", name: "Codex CLI", description: "Terminal coding client. Experimental models need confirmation."},
+		{identity: "codex", name: "Codex CLI", description: "Terminal coding client."},
 		{identity: "codex-desktop", name: "Codex desktop", description: "Desktop app. DeepSeek and GLM 5.3 have supported model pairs."},
+		{identity: "claude", name: "Claude Code CLI", description: "Terminal coding client using Kimi K3.1 Pro through Token Factory."},
 	}
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		choices[2].disabled = "requires macOS arm64"
 		choices[1].disabled = "requires the tested macOS arm64 desktop application"
 	}
 	return a.pick(ctx, pickerView{choices: choices, apps: true}, "", "", "")
 }
 
-func (a *App) pickMainModel(ctx context.Context, choices []pickerChoice, targetName, route, guardian string, allowUnverified bool) (string, error) {
-	return a.pick(ctx, pickerView{choices: choices, confirmExperimental: !allowUnverified}, targetName, route, guardian)
+func (a *App) pickMainModel(ctx context.Context, choices []pickerChoice, targetName, route, guardian string) (string, error) {
+	return a.pick(ctx, pickerView{choices: choices}, targetName, route, guardian)
 }
 
 // Share terminal input and restoration between the app and model stages.
@@ -132,19 +134,7 @@ func (a *App) pick(ctx context.Context, view pickerView, targetName, route, guar
 		if err != nil {
 			return "", err
 		}
-		if view.confirming != nil {
-			switch b {
-			case 'y', 'Y':
-				return view.confirming.identity, nil
-			case 'n', 'N', '\r', '\n':
-				view.confirming = nil
-				continue
-			case 3, 4, 27:
-				return "", fmt.Errorf("%s selection cancelled", noun)
-			default:
-				continue
-			}
-		}
+
 		switch b {
 		case 3, 4:
 			return "", fmt.Errorf("%s selection cancelled", noun)
@@ -159,10 +149,6 @@ func (a *App) pick(ctx context.Context, view pickerView, targetName, route, guar
 				continue
 			}
 			selected := matches[view.cursor]
-			if view.confirmExperimental && selected.status != "supported" {
-				view.confirming = &selected
-				continue
-			}
 			return selected.identity, nil
 		case '\t':
 			view.unavailable = !view.unavailable

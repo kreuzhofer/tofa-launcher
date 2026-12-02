@@ -245,10 +245,9 @@ class PickerTests(PickerFixture):
                     self.assertEqual(json.loads(self.marker.read_text())['model'], model)
                     self.marker.unlink()
                 else:
-                    self.read_until('Launch experimental selection?')
-                    self.assertFalse(self.marker.exists())
-                    os.write(self.master, b'\x03')
-                    self.finish(1)
+                    self.finish()
+                    self.read_until('Status: experimental')
+                    self.marker.unlink()
 
     def test_first_launch_authenticates_before_app_and_continues(self):
         for path in self.store.iterdir():
@@ -584,13 +583,10 @@ class PickerTests(PickerFixture):
         self.read_until('Guardian: ' + KIMI)
         self.assertEqual(json.loads(self.marker.read_text())['model'], DEEPSEEK)
 
-    def test_support_from_another_platform_requires_experimental_consent(self):
+    def test_support_from_another_platform_is_labelled_experimental(self):
         self.start(['launch', 'codex'], self.supported)
         self.read_until('Enter confirms')
         os.write(self.master, b'glm\r')
-        self.read_until('Launch experimental selection?')
-        self.assertFalse(self.marker.exists())
-        os.write(self.master, b'y')
         self.finish()
         self.assertEqual(json.loads(self.marker.read_text())['model'], GLM)
         self.read_until('Status: experimental')
@@ -624,41 +620,31 @@ class PickerTests(PickerFixture):
         self.finish(1)
         self.assertFalse(self.marker.exists())
 
-    def test_experimental_models_visible_and_require_explicit_confirmation(self):
+    def test_experimental_choice_launches_on_enter(self):
         self.start(['launch', 'codex'])
-        output = self.read_until('Enter confirms')
-        self.assertIn('Kimi-K3', output)
-        self.assertIn('GLM-5.3-Flash', output)
-        self.assertIn('Experimental', output)
+        self.read_until('Experimental')
         os.write(self.master, b'kimi\r')
-        self.read_until('Launch experimental selection?')
-        self.assertFalse(self.marker.exists())
-        os.write(self.master, b'y')
         self.finish()
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
-        self.read_until('Status: experimental')
 
-    def test_experimental_confirmation_decline_and_cancel_never_launch(self):
-        for key in (b'\r', b'n', b'\x1b', b'\x03'):
-            with self.subTest(key=key):
-                self.start(['launch', 'codex'])
-                self.read_until('Enter confirms')
-                os.write(self.master, b'\r')
-                self.read_until('Launch experimental selection?')
-                os.write(self.master, key)
-                if key in (b'\r', b'n'):
-                    self.wait_for_screen(lambda lines: any('Choose a main model' in line for line in lines))
-                    self.assertFalse(self.marker.exists())
-                    os.write(self.master, b'\x03')
-                self.finish(1)
-                self.assertFalse(self.marker.exists())
-
-    def test_explicit_experimental_main_still_requires_flag(self):
-        self.start(['launch', 'codex', '--model', KIMI])
-        self.read_until('--allow-unverified')
-        self.finish(1)
-        self.assertFalse(self.marker.exists())
-        self.assertNotIn(b'Launch experimental selection?', self.output)
+    @unittest.skipUnless(sys.platform == 'darwin' and platform.machine() == 'arm64', 'Claude CLI platform')
+    def test_bare_picker_launches_claude_code(self):
+        self.models.append('moonshotai/Kimi-K3.1-Pro')
+        client = self.home / 'claude'
+        client.write_text('#!' + sys.executable + '\n' + """import json, os, sys
+if '--input-format' in sys.argv:
+    settings = json.load(open(sys.argv[sys.argv.index('--settings')+1]))
+    print(json.dumps({'type':'control_response','response':{'request_id':'tofa-route','subtype':'success',
+        'response':{'effective':settings,'applied':{'model':settings['model'],'apiProvider':'firstParty'}}}}))
+else:
+    open(os.environ['FIXTURE_MARKER'],'w').write(json.dumps({'model':sys.argv[sys.argv.index('--model')+1]}))
+""")
+        client.chmod(0o700)
+        self.start([])
+        self.read_until('Claude Code')
+        os.write(self.master, b'claude\r')
+        self.finish()
+        self.assertEqual(json.loads(self.marker.read_text())['model'], 'nebius-kimi-k3-1-pro')
 
     def test_catalog_failure_never_launches(self):
         self.catalog_status = 503

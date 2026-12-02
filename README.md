@@ -9,8 +9,8 @@ The rc.19 candidate adds two Experimental main models. To select one in Codex CL
 use the exact ID returned by your project's catalog:
 
 ```sh
-tofa launch codex --model moonshotai/Kimi-K3.1-Pro --allow-unverified
-tofa launch codex --model deepseek-ai/DeepSeek-V4.1-Flash-1017 --allow-unverified
+tofa launch codex --model moonshotai/Kimi-K3.1-Pro
+tofa launch codex --model deepseek-ai/DeepSeek-V4.1-Flash-1017
 ```
 
 - The desktop qualification covers ChatGPT 26.928.21956 (12404), Codex mode,
@@ -105,7 +105,7 @@ After installing and activating PATH:
 ```sh
 tofa --version
 tofa auth login
-tofa launch codex --model 'moonshotai/Kimi-K3' --allow-unverified
+tofa launch codex --model 'moonshotai/Kimi-K3'
 ```
 
 `tofa --version` prints the installed version. Login is needed for first setup;
@@ -154,7 +154,7 @@ $Binary = Join-Path $Download $Asset
 if ((Get-FileHash -LiteralPath $Binary -Algorithm SHA256).Hash.ToLowerInvariant() -ne $Lines[0].Line.Split(' ')[0]) { throw 'Checksum mismatch' }
 & $Binary --version
 & $Binary auth login
-& $Binary launch codex --model 'moonshotai/Kimi-K3' --allow-unverified
+& $Binary launch codex --model 'moonshotai/Kimi-K3'
 ```
 
 Both paths require an already installed Codex CLI. Release downloads and checksums
@@ -224,10 +224,10 @@ are deferred, so record any platform prompts or blocks during qualification.
 Install Claude Code and Node.js 22 or newer, sign in with `tofa auth login`, and run this command in your project:
 
 ```sh
-tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified
+tofa launch claude --model moonshotai/Kimi-K3.1-Pro
 ```
 
-This experimental route uses your Token Factory project for inference. Anthropic excludes non-Claude models from its gateway support. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. Start ordinary `claude` to use your usual provider again.
+This experimental route uses your Token Factory project for inference. Anthropic excludes non-Claude models from its gateway support. Work sent by Claude Code, including context and tool results, goes to Token Factory. Claude Code runs its own tools and permission prompts. TOFA’s local relay translates requests to Token Factory Chat Completions. This route does not provide Anthropic’s server-side Auto mode review. If Claude Code asks for approval, review the action in the terminal. You can select Manual with Shift+Tab. [Claude Code permission modes](https://code.claude.com/docs/en/permission-modes#server-side-classifier-review) Start ordinary `claude` to use your usual provider again.
 
 For headless output, append `-- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 
@@ -242,7 +242,7 @@ go build -o tofa ./cmd/tofa
 ./tofa doctor
 ./tofa auth login
 ./tofa models
-./tofa launch codex --model '<catalog-model-id>' --allow-unverified
+./tofa launch codex --model '<catalog-model-id>'
 ```
 
 On a fresh interactive launch, `tofa` announces first-use setup before the app
@@ -267,14 +267,12 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 `--model` cannot override tofa's provider via passthrough. Examples:
 
 ```sh
-./tofa launch codex --model '<id>' --allow-unverified --project-id '<project>' -- --no-alt-screen
-./tofa launch codex --model '<id>' --allow-unverified --direct
+./tofa launch codex --model '<id>' --project-id '<project>' -- --no-alt-screen
+./tofa launch codex --model '<id>' --direct
 ./tofa auth logout
 ```
 
-In a terminal, `tofa` and `tofa --allow-unverified` show **Codex CLI** and
-**Codex desktop**. Choose the app with Up/Down and Enter, then choose its main
-model. Fresh setup and its catalog authentication happen before app selection;
+In a terminal, run `tofa` and select **Codex CLI**, **Codex desktop** or **Claude Code CLI**. The Codex clients then show a model picker. On macOS ARM64, selecting Claude Code starts its Kimi K3.1 Pro route. Fresh setup and its catalog authentication happen before app selection;
 with a saved login, catalog discovery happens after app selection;
 Escape/Ctrl-C cancels either stage. Desktop requires the [minimum compatible macOS ARM64 app and engine](docs/codex-desktop.md#compatibility).
 
@@ -302,16 +300,12 @@ Supported and experimental models appear together, labelled for the exact target
 route, Guardian and verified platform. On macOS ARM64, the adapted CLI pairs for
 DeepSeek V4.1 Flash, GLM 5.3 and Kimi K3 with GLM 5.3 Flash Guardian are Supported.
 Windows ARM64 supports the DeepSeek V4.1 Flash and Kimi K3 pairs with that Guardian.
-Other CLI combinations remain Experimental. Choosing an experimental CLI entry asks for
-confirmation: **Y** launches once, **N/Enter** returns to the list, and **Esc**
-cancels. `--allow-unverified` skips this extra confirmation. Explicit or scripted
-experimental CLI `--model ID` launches still require the flag. Desktop experimental
-choices are enabled without extra confirmation and labelled Experimental. Entries without
+Other CLI combinations remain Experimental. Selecting a compatible model launches it directly. Entries without
 compatible bundled metadata remain disabled with reasons. Empty catalogs,
 failed discovery and unavailable Guardians stop the launch.
 
 **Script migration:** use an explicit target and `--model ID`, for example
-`tofa launch codex --model moonshotai/Kimi-K3 --allow-unverified`. An omitted model
+`tofa launch codex --model moonshotai/Kimi-K3`. An omitted model
 in noninteractive use now fails with these instructions, even if `config.yml`
 contains a saved `model`. Noninteractive bare launches with an explicit model
 retain the existing Codex CLI behavior. Saved preferences never bypass the picker. Selection
@@ -437,8 +431,7 @@ input modalities, alongside the pinned Codex coding prompt. Optional Responses
 reasoning effort, summary and verbosity controls are omitted until their contracts
 are established. Catalog files are removed after launch; forced termination can
 leave a `tofa-model-catalog-*.json` file in the OS temporary directory. Unknown
-model IDs without bundled model-specific metadata now fail explicitly, even with
-`--allow-unverified`. Both roles must appear in the current selected project's catalog.
+model IDs without bundled model-specific metadata fail explicitly. Both roles must appear in the current selected project's catalog.
 The bundled metadata remains the dated 2026-09-23 snapshot; availability is refreshed
 on every launch.
 
@@ -446,8 +439,8 @@ Adapted Codex CLI launches default to `zai-org/GLM-5.3-Flash` as Guardian, witho
 second prompt. Override it explicitly when needed:
 
 ```sh
-./tofa launch codex --model deepseek-ai/DeepSeek-V4.1-Flash --allow-unverified
-./tofa launch codex --model moonshotai/Kimi-K3 --guardian-model moonshotai/Kimi-K3 --allow-unverified
+./tofa launch codex --model deepseek-ai/DeepSeek-V4.1-Flash
+./tofa launch codex --model moonshotai/Kimi-K3 --guardian-model moonshotai/Kimi-K3
 ```
 
 An unavailable or incompatible main or Guardian is an error, including the default
@@ -465,9 +458,7 @@ V4.1 Flash, GLM 5.3 and Kimi K3 with GLM 5.3 Flash Guardian on macOS ARM64. The
 [2026-10-05 Windows continuation](docs/evaluation/cli-windows-2026-10-05.md) also
 qualifies DeepSeek and Kimi on Windows ARM64 after saved login was supplied.
 GLM 5.3 remains Experimental on Windows; GLM Flash and Nemotron remain
-Experimental as mains on both platforms. Other
-combinations require interactive experimental consent or explicit
-`--allow-unverified`. Changing a role, route or platform does not inherit support.
+Experimental as mains on both platforms. Other compatible combinations launch with an Experimental label. Changing a role, route or platform does not inherit support.
 Recorded client versions are measured baselines; newer versions are accepted until
 a breaking change is found. Historical campaign evidence remains unchanged.
 Evaluation tools retain their explicit same-model default and the internal flag.
