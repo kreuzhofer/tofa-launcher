@@ -229,7 +229,7 @@ tofa launch claude-desktop --model moonshotai/Kimi-K3.1-Pro
 
 Save open work before confirming a restart. For noninteractive launches, quit Claude Desktop first. Keep TOFA running while using the unified composer. The model label shows the selected model and Token Factory. Your messages, context and tool results go to that project. Claude Desktop enforces its native tool permissions. TOFA declines continuations when it cannot verify their original model binding. Start a new conversation in that case.
 
-Quit Claude Desktop to restore your previous deployment, then reopen the app normally. TOFA prints a private diagnostics path for each active session. Use `tofa recover claude-desktop` for interrupted cleanup. [Recovery and ownership conflicts](docs/claude-desktop-recovery.md)
+Quit Claude Desktop to restore your previous deployment, then reopen the app normally. TOFA prints a private diagnostics path for each active session. Requests with insufficient evidence of a setup probe or a conversation turn appear as `unknown`. Use `tofa recover claude-desktop` for interrupted cleanup. [Recovery and ownership conflicts](docs/claude-desktop-recovery.md)
 
 The native feasibility run covered the unified composer on Desktop 7.37095.0. It verified the model label, streamed answers, a TaskCreate result and a follow-up. The Code tab is outside this integration. [Native evidence for the experimental route](https://github.com/kreuzhofer/tofa-launcher/blob/ab0b7eb/docs/research/claude-desktop-31.md#host-slot-experiment-december-2-2026)
 

@@ -221,6 +221,37 @@ class ClaudeDesktopLaunch(PickerFixture):
         self.assertEqual(meta.read_text(), '{"hybridPointer":"admin"}')
         self.assertFalse(any(body is not None for _, _, body in self.requests))
 
+    def assert_rejection_preserves_running_app(self, reason):
+        self.running.touch()
+        self.start(['launch', 'claude-desktop', '--model', GLM])
+        self.read_until('Save your work')
+        os.write(self.master, b'y\n')
+        self.read_until(reason)
+        self.finish(1)
+        self.assertTrue(self.running.exists())
+        self.assertEqual(self.ordinary.read_bytes(), self.original)
+        self.assertFalse(any(body is not None for _, _, body in self.requests))
+
+    def test_occupied_recovery_agent_preserves_running_app(self):
+        agent = self.home / 'Library/LaunchAgents/org.tofa.claude-desktop-recovery.plist'
+        agent.parent.mkdir(parents=True)
+        agent.write_bytes(b'other owner')
+        self.assert_rejection_preserves_running_app('already occupied')
+        self.assertEqual(agent.read_bytes(), b'other owner')
+
+    def test_unwritable_profile_preserves_running_app(self):
+        directory = self.ordinary.parent
+        self.addCleanup(directory.chmod, directory.stat().st_mode)
+        directory.chmod(0o500)
+        self.assert_rejection_preserves_running_app('writable profile directory')
+
+    def test_invalid_profile_entry_preserves_running_app(self):
+        self.lib.mkdir(parents=True)
+        meta = self.lib / '_meta.json'
+        meta.write_text('{"entries":[{"id":42}]}')
+        self.assert_rejection_preserves_running_app('profile entr')
+        self.assertEqual(meta.read_text(), '{"entries":[{"id":42}]}')
+
     def test_scripts_require_explicit_model(self):
         result = subprocess.run([self.binary, 'launch', 'claude-desktop'], input='', text=True,
                                 capture_output=True, env=self.env, timeout=10)

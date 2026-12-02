@@ -166,20 +166,8 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	defer func() { result = errors.Join(result, profile.Close()) }()
 	// Read existing settings before quitting an ordinary instance. Activate
 	// reads them again after Desktop has finished its shutdown writes.
-	for i, path := range profile.paths("unused")[1:] {
-		data, err := readClaudeFile(path)
-		if err != nil {
-			return err
-		}
-		obj, err := claudeObject(data)
-		if err != nil {
-			return err
-		}
-		if i == 0 {
-			if _, managed := obj["hybridPointer"]; managed {
-				return errors.New("Claude Desktop uses a managed deployment pointer")
-			}
-		}
+	if _, _, err = profile.snapshot(); err != nil {
+		return err
 	}
 	if err = profile.SetDiagnosticLog(log, admitted); err != nil {
 		return err

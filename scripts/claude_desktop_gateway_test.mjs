@@ -95,20 +95,23 @@ test('private diagnostics distinguish setup traffic, rejected requests and compl
   const f = await fixture(t);
   f.activate();
   await f.send({},'invalid-secret-marker');
-  await f.send({});
+  await f.send({max_tokens:1,messages:[{role:'user',content:'.'}],metadata:undefined});
+  await f.send({stream:true,metadata:undefined});
+  await f.send({stream:false,metadata:undefined});
   await f.send({stream:true,system:'/Users/synthetic/home-marker'});
+  await f.send({stream:false,messages:[...first,{role:'assistant',content:'synthetic-answer-marker'},{role:'user',content:'follow up'}]});
   for (let i=0; i<100 && !f.logs().includes('"request_class":"user_turn"'); i++) await delay(10);
   const log = f.logs();
   const closed = log.trim().split('\n').map(JSON.parse).filter(row => row.event === 'response_closed');
-  assert.equal(closed.length,3);
-  assert.deepEqual(closed.map(r=>r.request_class),['rejected','setup_probe','user_turn']);
+  assert.equal(closed.length,6);
+  assert.deepEqual(closed.map(r=>r.request_class),['rejected','setup_probe','unknown','unknown','unknown','user_turn']);
   for (const row of closed) {
     assert.equal(row.slot,slot);
     assert.equal(row.model,model);
     assert.ok(typeof row.phase === 'string' && row.phase.length > 0);
     assert.ok(row.request > 0 && row.elapsed_ms >= 0);
   }
-  assert.equal(closed[2].complete,true);
+  assert.equal(closed[5].complete,true);
   for (const marker of ['invalid-secret','synthetic-project-secret','synthetic-local-secret','home-marker','synthetic-answer','synthetic-prompt']) assert.ok(!log.includes(marker));
 });
 

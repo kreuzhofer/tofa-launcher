@@ -24,3 +24,10 @@ retrying recovery. The private receipt remains under
 succeeds. It can contain private configuration and temporary credentials.
 Share the per-launch diagnostics when reporting a problem and keep the receipt
 private.
+
+Recovery verifies the actual file displaced by each atomic update. If two edits
+compete for the same file while TOFA is returning it to its original location,
+the error identifies the affected filename. One version remains at the Desktop
+path. The other remains in the recovery directory at `mutation/candidate`.
+Save both privately and reconcile their settings before moving the candidate
+out of the recovery directory and repeating the recovery command.

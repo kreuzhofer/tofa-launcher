@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { desktopBindings, desktopSession } from './desktop-binding.mjs';
+import { desktopBindings, desktopSession, desktopRequestClass } from './desktop-binding.mjs';
 import { handleProxyRequest, mapApiModel, resolveClaudeModel } from './nconnect.mjs';
 
 function logger(model, slot) {
@@ -125,9 +125,10 @@ function start(line) {
       if (bindings && path === '/v1/messages') {
         const session = desktopSession(body, req.headers);
         if (!bindings.admits(body,session)) return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
+        requestClass = desktopRequestClass(body, session);
         if (session && body.stream === true) bindings.observe(res, body, session);
       }
-      if (desktopSlot) requestClass = path.endsWith('/count_tokens') ? 'token_count' : body.stream === true ? 'user_turn' : 'setup_probe';
+      if (desktopSlot && path.endsWith('/count_tokens')) requestClass = 'token_count';
       // Claude Code sends native effort in output_config. The pinned translator
       // applies model-specific bounds to its reasoning_effort input.
       if (typeof body.output_config?.effort === 'string') body.reasoning_effort = body.output_config.effort;

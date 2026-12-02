@@ -31,6 +31,17 @@ export function desktopSession(body, headers) {
     ? values[0] : null;
 }
 
+// Called only after transcript admission. A session's matched history or its
+// tool-bearing composer request corroborates a turn. Stream mode alone says
+// nothing about the sender. Desktop 7.37095.0 probes with one fixed body.
+export function desktopRequestClass(body, session) {
+  if (session && (body.messages.length > 1 || (Array.isArray(body.tools) && body.tools.length))) return 'user_turn';
+  if (!session && Object.keys(body).length === 3 && body.max_tokens === 1 &&
+      body.messages.length === 1 && Object.keys(body.messages[0]).length === 2 &&
+      body.messages[0].role === 'user' && body.messages[0].content === '.') return 'setup_probe';
+  return 'unknown';
+}
+
 export function desktopBindings() {
   const secret = randomBytes(32);
   const known = new Set();

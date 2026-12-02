@@ -137,7 +137,7 @@ func claudeDesktopRecovery(args []string) error {
 	if err != nil {
 		return err
 	}
-	if _, err = os.Lstat(filepath.Join(home, "Library/Application Support/TOFA/claude-desktop-recovery/receipt.json")); errors.Is(err, os.ErrNotExist) {
+	if _, err = os.Lstat(filepath.Join(home, "Library/Application Support/TOFA/claude-desktop-recovery")); errors.Is(err, os.ErrNotExist) {
 		return nil
 	}
 	p, err := lockClaudeDesktopProfile()
