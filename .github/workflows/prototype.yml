@@ -58,6 +58,9 @@ jobs:
           cp "dist/tofa_${VERSION}_$(go env GOOS)_$(go env GOARCH)" tofa
           chmod +x tofa
           python3 scripts/terminal_test.py ./tofa
+      - name: Claude Desktop gateway and conversation checks
+        if: runner.os == 'macOS'
+        run: node --test scripts/claude_desktop_gateway_test.mjs
       - name: Compiled launcher model picker terminal checks
         if: runner.os != 'Windows'
         run: python3 scripts/picker_test.py -v
