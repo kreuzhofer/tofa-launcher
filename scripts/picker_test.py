@@ -38,10 +38,15 @@ class PickerFixture(unittest.TestCase):
         cls.build = tempfile.TemporaryDirectory()
         cls.experimental = pathlib.Path(cls.build.name) / 'experimental-launcher'
         cls.production = pathlib.Path(cls.build.name) / 'production-launcher'
-        process_flags = []
+        links = []
+        if getattr(cls, 'claude_desktop_fixture', False):
+            fixture = ROOT / 'scripts/fixtures/claude_desktop_native.sh'
+            for name in ('claudeDesktopOSAScript', 'claudeDesktopOpen'):
+                links.extend(['-X', json.dumps('github.com/kreuzhofer/tofa-launcher/internal/tofa.' + name + '=' + str(fixture))])
         if os.environ.get('FIXTURE_DESKTOP_BUNDLE'):
             fixture = ROOT / 'scripts/fixtures/desktop_ps.sh'
-            process_flags = ['-ldflags', '-X ' + json.dumps('github.com/kreuzhofer/tofa-launcher/internal/tofa.desktopProcessCommand=' + str(fixture))]
+            links.extend(['-X', json.dumps('github.com/kreuzhofer/tofa-launcher/internal/tofa.desktopProcessCommand=' + str(fixture))])
+        process_flags = ['-ldflags', ' '.join(links)] if links else []
         subprocess.run(['go', 'build', *process_flags, '-o', str(cls.production), './scripts/fixtures/picker_launcher'], cwd=ROOT, check=True)
         cls.binary = cls.production
         # Synthetic support records are compiled only into this test executable.
