@@ -124,12 +124,13 @@ test('tool result and later user turn preserve the bound history', async t => {
   });
   f.activate();
   const tools = [{name:'TaskCreate',input_schema:{type:'object',properties:{name:{type:'string'}}}}];
-  const call = await f.send({stream:true,tools});
+  const runtime = {role:'system',content:'private-runtime-context'};
+  const call = await f.send({stream:true,tools,messages:[...first,runtime]});
   assert.match(call.text,/TaskCreate/);
   const toolUse = {role:'assistant',content:[{type:'tool_use',id:'call_23',name:'TaskCreate',input:{name:'synthetic-tool-marker'}}]};
   const result = {role:'user', content:[{type:'tool_result',tool_use_id:'call_23',content:'synthetic-result-marker'}]};
-  const messages = [...first,toolUse,result];
-  const done = await f.send({stream:true,tools,messages});
+  const messages = [...first,runtime,toolUse,result];
+  const done = await f.send({stream:true,tools,messages:[...messages,runtime]});
   assert.equal(done.status,200,done.text);
   assert.match(done.text,/done/);
   const next = await f.send({stream:true,tools,messages:[...messages,{role:'assistant',content:'done'},{role:'user',content:'What happened?'}]});
@@ -182,4 +183,27 @@ test('rejected transcript diagnostics expose protocol shape without request data
   assert.equal(event.session_valid,true);
   assert.equal(event.reason,'unbound_transcript');
   assert.doesNotMatch(f.logs(),/private-(prompt|id|tool|result|block-name)|12345678-4321/);
+});
+
+test('native fresh task and continuation preserve trailing system context and enforce prior model binding', async t => {
+  const f = await fixture(t);
+  f.activate();
+  // Desktop 7.37095.0's api-request recorded these two roles for a new task.
+  const user = {role:'user',content:[{type:'text',text:'private-native-user'}]};
+  const system = {role:'system',content:'private-runtime-context'};
+  const initial = await f.send({stream:true, messages:[user,system]});
+  assert.equal(initial.status,200,initial.text);
+  assert.match(initial.text,/event: message_stop/);
+  assert.match(JSON.stringify(f.calls[0].body.messages),/private-runtime-context/);
+  const history = [user,{role:'assistant',content:'synthetic-answer-marker'},{role:'user',content:'private-next-turn'}];
+  const next = await f.send({stream:true,messages:[...history,{...system,content:'updated-runtime-context'}]});
+  assert.equal(next.status,200,next.text);
+  assert.match(JSON.stringify(f.calls[1].body.messages),/updated-runtime-context/);
+  for (const body of [
+    {metadata:{},messages:[user,system]},
+    {messages:[user,{...system,content:[{type:'tool_result',content:'unproven'}]}]},
+    {messages:[user,{role:'assistant',content:'different-model-reply'},history[2],system]},
+    {messages:[user,{role:'user',content:'unproven history'}]},
+  ]) assert.equal((await f.send({stream:true,...body})).status,409);
+  assert.equal(f.calls.length,2);
 });

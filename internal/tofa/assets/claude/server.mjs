@@ -5,7 +5,7 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
-import { desktopBindings, desktopSession, desktopRejectionShape, desktopRequestClass } from './desktop-binding.mjs';
+import { desktopBindings, desktopSession, desktopRequestShape, desktopRequestClass } from './desktop-binding.mjs';
 import { handleProxyRequest, mapApiModel, resolveClaudeModel } from './nconnect.mjs';
 
 function logger(model, slot) {
@@ -126,10 +126,11 @@ function start(line) {
         const session = desktopSession(body, req.headers);
         const reason = bindings.rejection(body,session);
         if (reason) {
-          record({event:'binding_rejected', request:id, reason, ...desktopRejectionShape(body,req.headers,session)});
+          record({event:'binding_rejected', request:id, reason, ...desktopRequestShape(body,req.headers,session)});
           return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
         }
         requestClass = desktopRequestClass(body, session);
+        if (body.stream === true) record({event:'binding_admitted',request:id,...desktopRequestShape(body,req.headers,session)});
         if (session && body.stream === true) bindings.observe(res, body, session);
       }
       if (desktopSlot && path.endsWith('/count_tokens')) requestClass = 'token_count';

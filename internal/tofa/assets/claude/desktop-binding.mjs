@@ -45,13 +45,13 @@ export function desktopRequestClass(body, session) {
 const blockTypes = new Set(['text','image','document','thinking','redacted_thinking','tool_use','tool_result',
   'server_tool_use','tool_search_tool_result','tool_reference','web_search_tool_result','container_upload']);
 
-export function desktopRejectionShape(body, headers, session) {
+export function desktopRequestShape(body, headers, session) {
   const messages = Array.isArray(body.messages) ? body.messages : [];
   // Bound both dimensions. Preserve first and latest entries of a long history.
   const sample = messages.length <= 8 ? messages : [...messages.slice(0,4), ...messages.slice(-4)];
   return {
     message_count:messages.length,
-    roles:sample.map(m => ['user','assistant'].includes(m?.role) ? m.role : 'other'),
+    roles:sample.map(m => ['user','assistant','system'].includes(m?.role) ? m.role : 'other'),
     blocks:sample.map(m => typeof m?.content === 'string' ? ['string'] : Array.isArray(m?.content)
       ? m.content.slice(0,8).map(block => blockTypes.has(block?.type) ? block.type : 'other') : ['other']),
     block_counts:sample.map(m => Array.isArray(m?.content) ? m.content.length : typeof m?.content === 'string' ? 1 : 0),
@@ -62,6 +62,15 @@ export function desktopRejectionShape(body, headers, session) {
   };
 }
 
+// The native new-task trace ends in a system-role string after the user turn.
+// This per-request context goes upstream unchanged. It is not a conversation
+// reply and may be regenerated before the next request.
+function conversationMessages(messages, session) {
+  const last = messages?.at(-1);
+  return session && last?.role === 'system' && typeof last.content === 'string'
+    ? messages.slice(0,-1) : messages;
+}
+
 export function desktopBindings() {
   const secret = randomBytes(32);
   const known = new Set();
@@ -70,6 +79,7 @@ export function desktopBindings() {
   return {
     rejection({messages},session) {
       if (!Array.isArray(messages) || !messages.length) return 'missing_messages';
+      messages = conversationMessages(messages,session);
       if (messages.at(-1)?.role !== 'user') return 'last_role';
       if (messages.length === 1) {
         const content = messages[0].content;
@@ -82,6 +92,7 @@ export function desktopBindings() {
       return known.has(digest(messages.slice(0,-1),session)) ? null : 'unbound_transcript';
     },
     observe(res, {messages},session) {
+      const conversation = conversationMessages(messages,session);
       const blocks = [];
       let supported = true;
       let complete = false;
@@ -118,8 +129,11 @@ export function desktopBindings() {
       };
       res.once('finish', () => {
         if (!complete || !supported || res.statusCode !== 200 || !blocks.length) return;
-        known.add(digest([...messages,{role:'assistant',content:blocks}],session));
-        if (known.size > 4096) known.delete(known.values().next().value);
+        const reply = {role:'assistant',content:blocks};
+        known.add(digest([...conversation,reply],session));
+        // A client may retain the exact observed system item in its transcript.
+        if (conversation !== messages) known.add(digest([...messages,reply],session));
+        while (known.size > 4096) known.delete(known.values().next().value);
       });
     }
   };
