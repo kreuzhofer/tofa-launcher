@@ -490,14 +490,26 @@ func TestClaudeDesktopRetainsBothSimultaneousEdits(t *testing.T) {
 }
 
 func TestClaudeDesktopPartialLaunchNeverClaimsUnwrittenSelector(t *testing.T) {
- home:=t.TempDir();t.Setenv("HOME",home);t.Setenv("TOFA_PROFILE_TEST_CHILD","1")
- if err:=os.WriteFile(filepath.Join(home,"osascript"),[]byte("#!/bin/sh\necho false\n"),0700);err!=nil{t.Fatal(err)}
- // Stop after creating the temporary gateway profile and before selecting it.
- cmd:=exec.Command(os.Args[0],"fixture-interrupt","3")
- if data,err:=cmd.CombinedOutput();err==nil||cmd.ProcessState.ExitCode()!=91{t.Fatalf("fixture did not stop: %s (%v)",data,err)}
- config:=filepath.Join(home,"Library/Application Support/Claude/claude_desktop_config.json")
- const independent=`{"deploymentMode":"3p","setting":"another writer"}`
- if err:=os.WriteFile(config,[]byte(independent),0600);err!=nil{t.Fatal(err)}
- if data,err:=exec.Command(os.Args[0],"recover","claude-desktop").CombinedOutput();err!=nil{t.Fatalf("recovery: %s (%v)",data,err)}
- if raw,_:=os.ReadFile(config);string(raw)!=independent{t.Fatal("recovery changed a selector TOFA never wrote")}
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("TOFA_PROFILE_TEST_CHILD", "1")
+	if err := os.WriteFile(filepath.Join(home, "osascript"), []byte("#!/bin/sh\necho false\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	// Stop after creating the temporary gateway profile and before selecting it.
+	cmd := exec.Command(os.Args[0], "fixture-interrupt", "3")
+	if data, err := cmd.CombinedOutput(); err == nil || cmd.ProcessState.ExitCode() != 91 {
+		t.Fatalf("fixture did not stop: %s (%v)", data, err)
+	}
+	config := filepath.Join(home, "Library/Application Support/Claude/claude_desktop_config.json")
+	const independent = `{"deploymentMode":"3p","setting":"another writer"}`
+	if err := os.WriteFile(config, []byte(independent), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if data, err := exec.Command(os.Args[0], "recover", "claude-desktop").CombinedOutput(); err != nil {
+		t.Fatalf("recovery: %s (%v)", data, err)
+	}
+	if raw, _ := os.ReadFile(config); string(raw) != independent {
+		t.Fatal("recovery changed a selector TOFA never wrote")
+	}
 }

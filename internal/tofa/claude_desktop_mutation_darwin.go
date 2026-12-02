@@ -26,7 +26,7 @@ type claudeFileStamp struct {
 	Digest [sha256.Size]byte
 }
 type claudeMutation struct {
- LaunchID string
+	LaunchID      string
 	Target        string
 	Before, After *claudeFileStamp
 }
@@ -73,20 +73,29 @@ func writeClaudeStage(path string, data []byte, mode os.FileMode) error {
 	return f.Sync()
 }
 func (p *claudeDesktopProfile) mutationDir() string { return filepath.Join(p.dir, "mutation") }
-func (p *claudeDesktopProfile) appliedFile(id string,role int)string{
- return filepath.Join(p.dir,fmt.Sprintf("applied-%s-%d",id,role))
+func (p *claudeDesktopProfile) appliedFile(id string, role int) string {
+	return filepath.Join(p.dir, fmt.Sprintf("applied-%s-%d", id, role))
 }
+
 // Complete the ownership record while the displaced inode still proves exactly
 // which write committed. A planned but unapplied selector belongs to its writer.
-func (p *claudeDesktopProfile) markApplied(m claudeMutation)error{
- if m.LaunchID==""{return nil}
- if !claudeProfileID.MatchString(m.LaunchID){return errors.New("invalid launch identity in Claude Desktop mutation")}
- for role,target:=range p.paths(m.LaunchID){if m.Target==target{
-  path:=p.appliedFile(m.LaunchID,role)
-  if err:=writeClaudeStage(path,nil,0600);err!=nil&&!errors.Is(err,os.ErrExist){return err}
-  return syncClaudeDir(path)
- }}
- return errors.New("invalid activation destination in Claude Desktop mutation")
+func (p *claudeDesktopProfile) markApplied(m claudeMutation) error {
+	if m.LaunchID == "" {
+		return nil
+	}
+	if !claudeProfileID.MatchString(m.LaunchID) {
+		return errors.New("invalid launch identity in Claude Desktop mutation")
+	}
+	for role, target := range p.paths(m.LaunchID) {
+		if m.Target == target {
+			path := p.appliedFile(m.LaunchID, role)
+			if err := writeClaudeStage(path, nil, 0600); err != nil && !errors.Is(err, os.ErrExist) {
+				return err
+			}
+			return syncClaudeDir(path)
+		}
+	}
+	return errors.New("invalid activation destination in Claude Desktop mutation")
 }
 func (p *claudeDesktopProfile) validMutationTarget(path string) bool {
 	if path == filepath.Join(p.dir, "receipt.json") || path == p.agentPath() {
@@ -124,7 +133,9 @@ func (p *claudeDesktopProfile) writeFile(path string, before, after []byte) (res
 	}
 	stage := filepath.Join(dir, "candidate")
 	m := claudeMutation{Target: path, Before: original}
- if p.activating{m.LaunchID=p.id}
+	if p.activating {
+		m.LaunchID = p.id
+	}
 	if after != nil {
 		mode := os.FileMode(0600)
 		if original != nil {
@@ -168,15 +179,23 @@ func (p *claudeDesktopProfile) writeFile(path string, before, after []byte) (res
 
 // Publish the decision before removing a candidate. Otherwise a crash while
 // discarding an uninstalled create would resemble a successful exclusive rename.
-func clearClaudeMutation(dir string)error{
- intent:=filepath.Join(dir,"intent")
- if err:=os.Rename(intent,filepath.Join(dir,"retired"));err!=nil&&!errors.Is(err,os.ErrNotExist){return err}
- if err:=syncClaudeDir(intent);err!=nil{return err}
- for _,file:=range []string{"candidate","draft","undo","retired"}{
-  if err:=os.Remove(filepath.Join(dir,file));err!=nil&&!errors.Is(err,os.ErrNotExist){return err}
- }
- if err:=os.Remove(dir);err!=nil{return err}
- return syncClaudeDir(dir)
+func clearClaudeMutation(dir string) error {
+	intent := filepath.Join(dir, "intent")
+	if err := os.Rename(intent, filepath.Join(dir, "retired")); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if err := syncClaudeDir(intent); err != nil {
+		return err
+	}
+	for _, file := range []string{"candidate", "draft", "undo", "retired"} {
+		if err := os.Remove(filepath.Join(dir, file)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if err := os.Remove(dir); err != nil {
+		return err
+	}
+	return syncClaudeDir(dir)
 }
 
 // A single racing edit has been returned to its original name. Re-read the
@@ -223,10 +242,12 @@ func (p *claudeDesktopProfile) finishMutation() error {
 	if err := errors.Join(syncClaudeDir(m.Target), syncClaudeDir(stage)); err != nil {
 		return err
 	}
-	if sameClaudeStamp(displaced,m.Before)||(m.Before==nil&&m.After!=nil&&displaced==nil){
-  if err:=p.markApplied(m);err!=nil{return err}
- }
- if displaced == nil || sameClaudeStamp(displaced, m.After) || sameClaudeStamp(displaced, m.Before) {
+	if sameClaudeStamp(displaced, m.Before) || (m.Before == nil && m.After != nil && displaced == nil) {
+		if err := p.markApplied(m); err != nil {
+			return err
+		}
+	}
+	if displaced == nil || sameClaudeStamp(displaced, m.After) || sameClaudeStamp(displaced, m.Before) {
 		// No swap, a completed create, or exactly the expected prior inode.
 		return clearClaudeMutation(dir)
 	}

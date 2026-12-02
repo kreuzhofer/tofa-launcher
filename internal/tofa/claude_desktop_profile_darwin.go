@@ -35,14 +35,14 @@ type claudeFile struct {
 	Set    map[string]any
 }
 type claudeReceipt struct {
- TrackWrites bool
-	Log   *claudeRecoveryLog
-	ID    string
-	Agent []byte
-	Files []claudeFile
+	TrackWrites bool
+	Log         *claudeRecoveryLog
+	ID          string
+	Agent       []byte
+	Files       []claudeFile
 }
 type claudeDesktopProfile struct {
- activating bool
+	activating    bool
 	rename        func(string, string, uint32) error
 	log           *claudeRecoveryLog
 	persist       func(path string, before, after []byte) error
@@ -59,9 +59,11 @@ func lockClaudeDesktopProfile() (*claudeDesktopProfile, error) {
 	if err != nil {
 		return nil, err
 	}
-	if !filepath.IsAbs(home){return nil,errors.New("Claude Desktop requires an absolute home directory")}
- home=filepath.Clean(home)
- p := &claudeDesktopProfile{rename: unix.RenamexNp, home: home, dir: filepath.Join(home, "Library/Application Support/TOFA/claude-desktop-recovery")}
+	if !filepath.IsAbs(home) {
+		return nil, errors.New("Claude Desktop requires an absolute home directory")
+	}
+	home = filepath.Clean(home)
+	p := &claudeDesktopProfile{rename: unix.RenamexNp, home: home, dir: filepath.Join(home, "Library/Application Support/TOFA/claude-desktop-recovery")}
 	p.persist = p.writeFile
 	if err = p.prepareDir(p.dir); err != nil {
 		return nil, err
@@ -178,23 +180,36 @@ func claudeObject(raw []byte) (map[string]any, error) {
 	return obj, nil
 }
 
-func (p *claudeDesktopProfile) inspectDestination(path string)error{
- lease,err:=p.lock.Stat();if err!=nil{return err}
- nearest:=true
- for dir:=filepath.Dir(path);;dir=filepath.Dir(dir){
-  info,err:=os.Lstat(dir)
-  if err!=nil&&!errors.Is(err,os.ErrNotExist){return err}
-  if err==nil{
-   if !info.IsDir(){return errors.New("Claude Desktop profile requires real directories")}
-   if nearest{
-    if unix.Access(dir,unix.W_OK|unix.X_OK)!=nil{return errors.New("Claude Desktop requires a writable profile directory")}
-    if info.Sys().(*syscall.Stat_t).Dev!=lease.Sys().(*syscall.Stat_t).Dev{return errors.New("Claude Desktop recovery requires profile files on the same volume")}
-    nearest=false
-   }
-  }
-  if dir==p.home{break}
- }
- return nil
+func (p *claudeDesktopProfile) inspectDestination(path string) error {
+	lease, err := p.lock.Stat()
+	if err != nil {
+		return err
+	}
+	nearest := true
+	for dir := filepath.Dir(path); ; dir = filepath.Dir(dir) {
+		info, err := os.Lstat(dir)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+		if err == nil {
+			if !info.IsDir() {
+				return errors.New("Claude Desktop profile requires real directories")
+			}
+			if nearest {
+				if unix.Access(dir, unix.W_OK|unix.X_OK) != nil {
+					return errors.New("Claude Desktop requires a writable profile directory")
+				}
+				if info.Sys().(*syscall.Stat_t).Dev != lease.Sys().(*syscall.Stat_t).Dev {
+					return errors.New("Claude Desktop recovery requires profile files on the same volume")
+				}
+				nearest = false
+			}
+		}
+		if dir == p.home {
+			break
+		}
+	}
+	return nil
 }
 
 // Inspect every destination before an ordinary instance is asked to quit.
@@ -203,7 +218,9 @@ func (p *claudeDesktopProfile) snapshot() ([]claudeFile, []any, error) {
 	var entries []any
 	paths := p.paths(p.id)
 	for role, path := range append(paths, p.agentPath()) {
-  if err:=p.inspectDestination(path);err!=nil{return nil,nil,err}
+		if err := p.inspectDestination(path); err != nil {
+			return nil, nil, err
+		}
 		raw, err := readClaudeFile(path)
 		if err != nil {
 			return nil, nil, err
@@ -271,7 +288,7 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 	if err != nil {
 		return err
 	}
-	receipt := &claudeReceipt{ID:id,Agent:agent,Log:p.log,TrackWrites:true}
+	receipt := &claudeReceipt{ID: id, Agent: agent, Log: p.log, TrackWrites: true}
 	label := model + " (Token Factory)"
 	entry := map[string]any{"id": id, "name": label}
 	sets := []map[string]any{
@@ -308,9 +325,9 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 		return err
 	}
 
-	p.activating=true
- defer func(){p.activating=false}()
- for i, path := range paths {
+	p.activating = true
+	defer func() { p.activating = false }()
+	for i, path := range paths {
 		f := receipt.Files[i]
 		obj, _ := claudeObject(f.Before)
 		maps.Copy(obj, f.Set)
@@ -455,10 +472,14 @@ func (p *claudeDesktopProfile) recover(onlyID string) (outcome error) {
 	}
 	var failures []error
 	for i := len(paths) - 1; i >= 0; i-- {
-		if r.TrackWrites{
-   if _,err:=os.Lstat(p.appliedFile(r.ID,i));errors.Is(err,os.ErrNotExist){continue}else if err!=nil{return err}
-  }
-  err := p.restoreClaudeFile(paths[i], r.Files[i], i, r.ID)
+		if r.TrackWrites {
+			if _, err := os.Lstat(p.appliedFile(r.ID, i)); errors.Is(err, os.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return err
+			}
+		}
+		err := p.restoreClaudeFile(paths[i], r.Files[i], i, r.ID)
 		if p.reconciledMutation(err) {
 			err = p.restoreClaudeFile(paths[i], r.Files[i], i, r.ID)
 		}
@@ -481,11 +502,15 @@ func (p *claudeDesktopProfile) recover(onlyID string) (outcome error) {
 			return err
 		}
 	}
-	for role:=range paths{
-  if err:=os.Remove(p.appliedFile(r.ID,role));err!=nil&&!errors.Is(err,os.ErrNotExist){return err}
- }
- if err:=syncClaudeDir(path);err!=nil{return err}
- return p.persist(path, raw, nil)
+	for role := range paths {
+		if err := os.Remove(p.appliedFile(r.ID, role)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	if err := syncClaudeDir(path); err != nil {
+		return err
+	}
+	return p.persist(path, raw, nil)
 }
 func (p *claudeDesktopProfile) restoreClaudeFile(path string, f claudeFile, index int, id string) error {
 	raw, err := readClaudeFile(path)
