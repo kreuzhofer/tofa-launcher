@@ -380,10 +380,11 @@ func TestDesktopSnapshotRetainsFileInventories(t *testing.T) {
 	if err := json.Unmarshal(before["skill_files"], &absent); err != nil {
 		t.Fatal("skill evidence missing:", err)
 	}
-	for _, name := range []string{"skills", "agent_skills"} {
-		if absent[name]["."] != "absent" {
-			t.Fatalf("missing root is not evidenced: %s %v", name, absent)
-		}
+	if entries := absent["skills"]; entries == nil || len(entries) != 0 {
+		t.Fatalf("expected an empty personal Codex skill inventory: %v", absent)
+	}
+	if absent["agent_skills"]["."] != "absent" {
+		t.Fatalf("missing agent skills root is not evidenced: %v", absent)
 	}
 	for _, root := range []string{filepath.Join(home, ".codex/skills"), filepath.Join(home, ".agents/skills")} {
 		if err := os.MkdirAll(filepath.Join(root, "example"), 0700); err != nil {

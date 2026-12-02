@@ -513,6 +513,10 @@ func admissionTree(root, engine, bridge string, pluginFiles ...string) (string, 
 
 // Retain the entries from the same traversal that supplies the aggregate.
 func admissionTreeEntries(root, engine, bridge string, pluginFiles ...string) (map[string]string, error) {
+	return walkAdmissionTree(root, engine, bridge, false, pluginFiles...)
+}
+
+func walkAdmissionTree(root, engine, bridge string, skipGeneratedSkills bool, pluginFiles ...string) (map[string]string, error) {
 	entries := map[string]string{}
 	nativeMCP := map[string]bool{}
 	for _, path := range pluginFiles {
@@ -520,11 +524,19 @@ func admissionTreeEntries(root, engine, bridge string, pluginFiles ...string) (m
 	}
 	e := filepath.WalkDir(root, func(path string, d fs.DirEntry, e error) error {
 		if errors.Is(e, os.ErrNotExist) && path == root {
-			entries["."] = "absent"
+			if !skipGeneratedSkills {
+				entries["."] = "absent"
+			}
 			return nil
 		}
 		if e != nil {
 			return e
+		}
+		if skipGeneratedSkills && path == filepath.Join(root, ".system") {
+			if !d.IsDir() {
+				return admissionError("generated system skill root must be a directory")
+			}
+			return filepath.SkipDir
 		}
 		if d.Name() == "__pycache__" && d.IsDir() {
 			return filepath.SkipDir
@@ -650,11 +662,7 @@ func desktopCachedMCPFiles(home string) ([]string, error) {
 
 var qualificationHarnessFiles = []string{"desktop_qualification.py", "capability_observer.py", "capability_evaluation.py", "capability_actions.py", "presentation_calibration.py", "presentation_runtime.py", "presentation_smoke.py", "presentation_synthetic.py", "presentation_preview.py", "capability_runtime.py", "retained_mcp.py", "evaluation_proxy.py", "fixtures/presentation-smoke.mjs"}
 
-func desktopCompatibilityIdentity(bundle desktopBundle, home, profile, bridge, runtimeRoot, harness, source string, models []Model) (desktopAdmissionIdentity, error) {
-	return collectDesktopCompatibilityIdentity(bundle, home, profile, bridge, runtimeRoot, harness, source, models, nil)
-}
-
-func collectDesktopCompatibilityIdentity(bundle desktopBundle, home, profile, bridge, runtimeRoot, harness, source string, models []Model, fileInventories map[string]map[string]string) (desktopAdmissionIdentity, error) {
+func collectDesktopCompatibilityIdentity(bundle desktopBundle, home, profile, bridge, runtimeRoot, harness, source string, models []Model, legacySystemContract bool, fileInventories map[string]map[string]string) (desktopAdmissionIdentity, error) {
 	result := desktopAdmissionIdentity{Source: source, Home: home, Profile: profile, Runtime: runtimeRoot, Harness: harness, Hashes: map[string]string{}}
 	if len(source) != 40 {
 		return result, admissionError("requires frozen source revision")
@@ -713,7 +721,10 @@ func collectDesktopCompatibilityIdentity(bundle desktopBundle, home, profile, br
 		return result, admissionError("saved bridge unavailable")
 	}
 	for name, path := range map[string]string{"plugins": filepath.Join(home, "plugins/cache"), "skills": filepath.Join(home, "skills"), "agent_skills": filepath.Join(filepath.Dir(home), ".agents/skills"), "runtime": runtimeRoot} {
-		entries, e := admissionTreeEntries(path, bundle.engine, bridge, pluginFiles...)
+		// Only the top-level, Codex-managed .system tree is outside modern
+		// qualification identity. Explicit historical contracts retain their
+		// original inventory and validation semantics.
+		entries, e := walkAdmissionTree(path, bundle.engine, bridge, name == "skills" && !legacySystemContract, pluginFiles...)
 		if e != nil {
 			return result, e
 		}
@@ -827,7 +838,7 @@ func (a *desktopAdmission) recheck(bundle desktopBundle, home, profile, bridge s
 	if a.mode == "local" {
 		current, e = desktopLocalIdentity(bundle, home, profile)
 	} else {
-		current, e = desktopCompatibilityIdentity(bundle, home, profile, bridge, a.identity.Runtime, a.identity.Harness, a.identity.Source, models)
+		current, e = collectDesktopCompatibilityIdentity(bundle, home, profile, bridge, a.identity.Runtime, a.identity.Harness, a.identity.Source, models, a.identity.SystemSkills != nil, nil)
 	}
 	if e != nil {
 		return e
@@ -894,7 +905,7 @@ func resolveDesktopAdmission(ctx context.Context, options launchOptions, observe
 		}
 		id = p.Identity
 	}
-	current, e := desktopCompatibilityIdentity(bundle, home, profile, bridge, id.Runtime, id.Harness, id.Source, models)
+	current, e := collectDesktopCompatibilityIdentity(bundle, home, profile, bridge, id.Runtime, id.Harness, id.Source, models, id.SystemSkills != nil, nil)
 	if e != nil {
 		return nil, e
 	}

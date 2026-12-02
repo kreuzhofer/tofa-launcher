@@ -1,6 +1,14 @@
 # Verified native-generated system-skill refreshes
 
-ADR 0007 allows identified, contract-checked native refreshes without treating
+For new Desktop qualification, omit `--system-skills-contract`. Admission
+compares personal skills and prunes the top-level `~/.codex/skills/.system`
+directory before reading its contents. The isolated inventory command below can
+still capture generated files for diagnosis. The explicit contract remains
+available to verify historical evidence using its original rules.
+
+## Historical qualification with an explicit inventory contract
+
+The original ADR 0007 policy allowed identified, contract-checked native refreshes without treating
 all generated paths as unprotected. The #142 attempt stopped before registration
 when the shared system skills changed between snapshot and launch. The complete
 after inventory matched isolated initialization of another installed Codex daemon;
@@ -41,8 +49,8 @@ a failed attempt into a pass.
 This contract is same-user maintainer qualification evidence, not a new security
 credential or a cryptographic attestation of an engine. Its generator and private
 receipt bindings support review; arbitrary hand-authored claims are not trusted
-release evidence. Unknown refreshes require a new offline capture and review,
-not a blanket exclusion. Ordinary launch, account, credential, routing, history,
+release evidence. Under this explicit contract, accepting an unknown refresh requires a new
+offline capture and review. Ordinary launch, account, credential, routing, history,
 approval and lifecycle contracts and the production guard are unchanged.
 
 Tests exercise public snapshot/launch admission across a generated refresh,

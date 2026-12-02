@@ -17,3 +17,12 @@ The maintainer accepted this boundary on 2026-11-10; the
 [acceptance matrix](../evaluation/desktop-release-readiness.md) specifies the
 requirements. Existing production protection remains until its replacement is
 implemented and validated; ADRs 0005 and 0006 remain in force.
+
+Update of November 28, 2026. New Desktop qualification treats the top-level
+`~/.codex/skills/.system` tree as diagnostic provenance. Codex owns this generated
+tree and can refresh it between snapshot and launch. New admission skips its
+contents without traversing links. Personal skill inventories, including
+`~/.agents/skills`, and the existing policy and ownership checks still bind
+qualification. Verify capabilities through their protocol and behavioral checks.
+Explicit historical inventory contracts retain their original verification
+semantics.
