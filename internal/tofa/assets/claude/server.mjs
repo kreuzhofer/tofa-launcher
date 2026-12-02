@@ -5,10 +5,21 @@ import readline from 'node:readline';
 import { Readable } from 'node:stream';
 import { timingSafeEqual } from 'node:crypto';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { desktopBindings, desktopSession } from './desktop-binding.mjs';
 import { handleProxyRequest, mapApiModel, resolveClaudeModel } from './nconnect.mjs';
 
-function record(event) {
-  writeSync(3, JSON.stringify({utc:new Date().toISOString(), ...event})+'\n');
+function logger(model, slot) {
+  let bytes = 0;
+  let capped = false;
+  return event => {
+    if (capped) return;
+    if (slot && bytes >= 1024 * 1024) {
+      event = {event:'request_log_limit'};
+      capped = true;
+    }
+    const route = slot ? {model,slot,phase:'gateway'} : {};
+    bytes += writeSync(3, JSON.stringify({utc:new Date().toISOString(), ...route, ...event})+'\n');
+  };
 }
 function resolveEntry(entry) {
   const {id, known, architecture, supported_features} = entry;
@@ -44,10 +55,11 @@ if (process.argv[2] === '--models') {
   lines.once('line', start);
 }
 function start(line) {
-  const {endpoint, project, key, token, model, entry} = JSON.parse(line);
+  const {endpoint, project, key, token, model, entry, desktopSlot} = JSON.parse(line);
   const {alias, definition} = resolveEntry(entry ?? {id:model});
   if (definition.id !== model) throw Error('unsupported model');
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
+  const record = logger(model,desktopSlot);
   record({event:'start',model});
   const route = endpoint + '/chat/completions';
   const upstream = new URL(route);
@@ -71,29 +83,32 @@ function start(line) {
     }
     return result;
   };
+  const bindings = desktopSlot ? desktopBindings() : null;
   let active = false;
   const expected = Buffer.from('Bearer ' + token);
-  const options = {apiKey:token, baseUrl:endpoint, modelId:alias, targetModelId:model,
-    modelName:alias, modelDefinition:definition, authToken:token};
+  const options = {apiKey:token, baseUrl:endpoint, modelId:desktopSlot ?? alias, targetModelId:model,
+    modelName:desktopSlot ?? alias, modelDefinition:definition, authToken:token};
   const server = http.createServer({maxHeaderSize:32768, requestTimeout:30000}, async (req,res) => {
     const reject = (status, message) => {
       if (!res.headersSent) res.writeHead(status, {'Content-Type':'application/json'});
       res.end(JSON.stringify({type:'error',error:{type:'api_error',message}}));
     };
     try {
-      const provided = Buffer.from(req.headers.authorization || '');
-      if (provided.length !== expected.length || !timingSafeEqual(expected,provided)) return reject(401,'Unauthorized');
-      if (!active) active = existsSync('route-verified');
-      if (!active) return reject(503,'Waiting for route verification');
       const id = ++sequence;
       const began = Date.now();
       let streamFailed = false;
+      let requestClass = 'rejected';
       res.once('tofaStreamFailure', status => {
         streamFailed = true;
         record({event:'stream_failed',request:id,status});
       });
       res.once('close', () => record({event:'response_closed',request:id,status:res.statusCode,
-        complete:!streamFailed && res.writableFinished,elapsed_ms:Date.now()-began}));
+        ...(desktopSlot ? {request_class:requestClass} : {}),
+        complete:res.statusCode < 400 && !streamFailed && res.writableFinished,elapsed_ms:Date.now()-began}));
+      const provided = Buffer.from(req.headers.authorization || '');
+      if (provided.length !== expected.length || !timingSafeEqual(expected,provided)) return reject(401,'Unauthorized');
+      if (!active) active = existsSync('route-verified');
+      if (!active) return reject(503,'Waiting for route verification');
       const path = req.url.split('?')[0];
       if (req.method !== 'POST' || !['/v1/messages','/v1/messages/count_tokens'].includes(path)) return reject(404,'Unsupported route');
       const chunks = [];
@@ -106,7 +121,13 @@ function start(line) {
       const bytes = Buffer.concat(chunks);
       let body;
       try {body=JSON.parse(bytes)} catch {return reject(400,'Invalid JSON')}
-      if (!body || (body.model !== alias && body.model !== model)) return reject(400,'Select the launch model');
+      if (!body || (desktopSlot ? body.model !== desktopSlot : body.model !== alias && body.model !== model)) return reject(400,'Select the launch model');
+      if (bindings && path === '/v1/messages') {
+        const session = desktopSession(body, req.headers);
+        if (!bindings.admits(body,session)) return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
+        if (session && body.stream === true) bindings.observe(res, body, session);
+      }
+      if (desktopSlot) requestClass = path.endsWith('/count_tokens') ? 'token_count' : body.stream === true ? 'user_turn' : 'setup_probe';
       // Claude Code sends native effort in output_config. The pinned translator
       // applies model-specific bounds to its reasoning_effort input.
       if (typeof body.output_config?.effort === 'string') body.reasoning_effort = body.output_config.effort;

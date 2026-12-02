@@ -1,22 +1,16 @@
 package tofa
 
 import (
-	"bufio"
-	"bytes"
 	"context"
-	"crypto/rand"
 	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net"
 	"os"
 	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"runtime"
-	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -103,7 +97,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if err != nil {
 		return err
 	}
-	node, err := exec.LookPath("node")
+	_, err = exec.LookPath("node")
 	if err != nil {
 		return errors.New("install Node.js 22 or newer on PATH for the Claude relay")
 	}
@@ -135,73 +129,22 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if endpoint == "" {
 		endpoint = Endpoint
 	}
-	scratch, err := os.MkdirTemp("", "tofa-claude-")
+	relay, err := prepareClaudeRelay(ctx, models)
 	if err != nil {
 		return err
 	}
-	defer os.RemoveAll(scratch)
-	for _, file := range []string{"server.mjs", "nconnect.mjs"} {
-		content, err := claudeRelay.ReadFile("assets/claude/" + file)
-		if err != nil {
-			return err
-		}
-		if err = os.WriteFile(filepath.Join(scratch, file), content, 0600); err != nil {
-			return err
-		}
-	}
-	type catalogEntry struct {
-		Model
-		Known *modelMetadata `json:"known,omitempty"`
-	}
-	entries := make([]catalogEntry, 0, len(models))
-	for _, model := range models {
-		entry := catalogEntry{Model: model}
-		if known, err := metadataFor(model.ID); err == nil {
-			entry.Known = &known
-		}
-		entries = append(entries, entry)
-	}
-	catalogJSON, err := json.Marshal(entries)
-	if err != nil {
-		return err
-	}
-	inspect := exec.CommandContext(ctx, node, filepath.Join(scratch, "server.mjs"), "--models")
-	inspect.Dir = scratch
-	inspect.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch}
-	inspect.Stdin = bytes.NewReader(catalogJSON)
-	raw, err := inspect.Output()
-	if err != nil {
-		return errors.New("could not inspect the bundled Claude relay model catalog; verify Node.js 22 or newer")
-	}
-	var definitions []struct{ ID, Alias, Disabled string }
-	if err = json.Unmarshal(raw, &definitions); err != nil {
-		return fmt.Errorf("invalid Claude relay catalog: %w", err)
-	}
-	choices := make([]pickerChoice, 0, len(definitions))
-	for _, d := range definitions {
-		choices = append(choices, pickerChoice{identity: d.ID, status: "experimental (unverified)", disabled: d.Disabled})
-	}
+	defer relay.Close()
 	if *model == "" {
-		*model, err = a.pickMainModel(ctx, choices, "Claude Code CLI", "Token Factory", "selected main model")
+		*model, err = a.pickMainModel(ctx, relay.Choices(), "Claude Code CLI", "Token Factory", "selected main model")
 		if err != nil {
 			return err
 		}
 	}
-	alias := ""
-	var selected catalogEntry
-	for i, d := range definitions {
-		if d.ID == *model {
-			if d.Disabled != "" {
-				return fmt.Errorf("Claude model %s: %s", *model, d.Disabled)
-			}
-			alias = d.Alias
-			selected = entries[i]
-			break
-		}
+	selected, err := relay.Select(*model)
+	if err != nil {
+		return err
 	}
-	if alias == "" {
-		return fmt.Errorf("Claude model %s: not available in this project's catalog", *model)
-	}
+	alias := selected.alias
 	child = append([]string{"--model", alias}, child...)
 	logDir := filepath.Join(s.Dir, "diagnostics", "claude")
 	if err = os.MkdirAll(logDir, 0700); err != nil {
@@ -212,63 +155,21 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return err
 	}
 	defer logFile.Close()
-	var secret [32]byte
-	if _, err = rand.Read(secret[:]); err != nil {
-		return err
-	}
-	token := hex.EncodeToString(secret[:])
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	session, cancel := context.WithCancel(ctx)
-	defer cancel()
-	relay := exec.CommandContext(session, node, filepath.Join(scratch, "server.mjs"))
-	relay.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch, "NCONNECT_BACKGROUND_MODEL=off", "NCONNECT_STREAM_RETRIES=0"}
-	relay.Dir = scratch
-	relay.ExtraFiles = []*os.File{logFile}
-	input, err := relay.StdinPipe()
+	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, selected, logFile, false)
 	if err != nil {
 		return err
 	}
-	defer input.Close()
-	output, err := relay.StdoutPipe()
-	if err != nil {
-		return err
-	}
-	if err = relay.Start(); err != nil {
-		return errors.New("could not start Claude relay")
-	}
-	// The pipe also belongs to this process on abrupt exit. EOF terminates the relay.
-	exited := make(chan error, 1)
-	ready := make(chan string, 1)
-	go func() {
-		line, _ := bufio.NewReader(output).ReadString('\n')
-		ready <- strings.TrimSpace(line)
-		exited <- relay.Wait()
-		cancel()
-	}()
-	defer func() { input.Close(); cancel(); <-exited }()
-	if err = json.NewEncoder(input).Encode(map[string]any{"endpoint": endpoint, "project": config.ProjectID, "key": key, "token": token, "model": *model, "entry": selected}); err != nil {
-		return errors.New("Claude relay initialization failed")
-	}
-	var port int
-	select {
-	case line := <-ready:
-		port, _ = strconv.Atoi(line)
-	case <-time.After(10 * time.Second):
-		return errors.New("Claude relay startup timed out")
-	case <-session.Done():
-		return errors.New("Claude relay stopped during startup")
-	}
-	if port <= 0 || port > 65535 {
-		return errors.New("Claude relay failed to start; verify Node.js 22 or newer")
-	}
+	defer gateway.Close()
+	session := gateway.Context
 	fmt.Fprintln(os.Stderr, "TOFA experimental Claude Code CLI ·", *model, "· diagnostics:", logFile.Name())
-	routing := claudeRouting("http://"+net.JoinHostPort("127.0.0.1", strconv.Itoa(port)), token, alias)
+	routing := claudeRouting(gateway.URL, gateway.Token, alias)
 	settings, err := json.Marshal(map[string]any{"env": routing, "model": alias})
 	if err != nil {
 		return err
 	}
-	settingsPath := filepath.Join(scratch, "settings.json")
+	settingsPath := filepath.Join(relay.scratch, "settings.json")
 	if err = os.WriteFile(settingsPath, settings, 0600); err != nil {
 		return err
 	}
@@ -279,8 +180,8 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 			return err
 		}
 	}
-	if err = os.WriteFile(filepath.Join(scratch, "route-verified"), nil, 0600); err != nil {
-		return errors.New("could not activate the Claude relay")
+	if err = gateway.Activate(); err != nil {
+		return err
 	}
 	if a.RunClient != nil {
 		return a.RunClient(child, env)
