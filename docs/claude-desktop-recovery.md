@@ -36,4 +36,7 @@ Before forwarding a first turn, the gateway creates an empty private marker
 under the recovery directory using a hash of the Desktop session ID. These
 markers survive recovery so a later launch can decline a retry from an earlier
 session even if its first answer was interrupted. Open a new conversation after
-relaunching. Markers contain no message content or credentials.
+relaunching. Markers contain no message content or credentials. An unanswered turn from
+a launcher version or deployment that never recorded a marker has the same
+request shape as a new chat. Start a new chat when moving from such a
+deployment.

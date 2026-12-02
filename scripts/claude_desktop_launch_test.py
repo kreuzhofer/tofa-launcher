@@ -1,4 +1,7 @@
 """Public launcher against isolated Claude Desktop processes, profiles and upstream."""
+from concurrent.futures import ThreadPoolExecutor
+import http.client
+import threading
 import json
 import os
 import time
@@ -116,14 +119,21 @@ class ClaudeDesktopLaunch(PickerFixture):
         prompt = [{'role': 'user', 'content': 'interrupted first turn'}]
         self.start(['launch', 'claude-desktop', '--model', GLM])
         self.read_until('gateway ready')
-        self.reject_upstream = True
-        with self.assertRaises(urllib.error.HTTPError) as interrupted:
-            self.send(self.active_profile(), prompt)
-        self.assertEqual(interrupted.exception.code, 503)
-        interrupted.exception.close()
-        self.running.unlink()
-        self.finish()
-        self.reject_upstream = False
+        self.awaiting_answer = threading.Event()
+        self.release_upstream = threading.Event()
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            pending = pool.submit(self.send, self.active_profile(), prompt)
+            try:
+                self.assertTrue(self.awaiting_answer.wait(4))
+                self.process.kill()
+                self.process.wait(timeout=5)
+                with self.assertRaises((http.client.RemoteDisconnected, ConnectionResetError, urllib.error.URLError)):
+                    pending.result(timeout=5)
+            finally:
+                self.release_upstream.set()
+        subprocess.run([self.binary, 'recover', 'claude-desktop'], env=self.env, check=True, timeout=15)
+        self.assertEqual(self.ordinary.read_bytes(), self.original)
+        self.assertFalse(self.running.exists())
         self.start(['launch', 'claude-desktop', '--model', KIMI])
         self.read_until('gateway ready')
         profile = self.active_profile()
@@ -137,8 +147,9 @@ class ClaudeDesktopLaunch(PickerFixture):
         self.finish()
 
     def respond(self, handler, body):
-        if getattr(self, 'reject_upstream', False):
-            handler.send_error(503)
+        if hasattr(self, 'awaiting_answer') and not self.release_upstream.is_set():
+            self.awaiting_answer.set()
+            self.release_upstream.wait(10)
             return
         handler.send_response(200)
         handler.send_header('Content-Type', 'text/event-stream')
@@ -169,13 +180,15 @@ class ClaudeDesktopLaunch(PickerFixture):
         # The input fits, but adding the deployment selector exceeds 16 MiB.
         original = b'{"value":"' + b'x' * (16 * 1024 * 1024 - 20) + b'"}'
         self.ordinary.write_bytes(original)
-        result = subprocess.run([self.binary, 'launch', 'claude-desktop', '--model', GLM],
-                                stdin=subprocess.DEVNULL, capture_output=True, env=self.env, timeout=30)
-        self.assertNotEqual(result.returncode, 0)
+        self.running.touch()
+        self.start(['launch', 'claude-desktop', '--model', GLM])
+        self.read_until('Save your work')
+        os.write(self.master, b'y\n')
+        self.finish(1)
+        self.assertTrue(self.running.exists())
         self.assertEqual(self.ordinary.stat().st_size, len(original))
         self.assertEqual(self.ordinary.read_bytes(), original)
         self.assertFalse(self.lib.exists())
-        self.assertFalse(self.running.exists())
 
     def test_recovery_preserves_deleted_ordinary_settings(self):
         self.start(['launch', 'claude-desktop', '--model', GLM])

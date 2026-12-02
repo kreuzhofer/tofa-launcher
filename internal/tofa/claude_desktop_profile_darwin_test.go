@@ -402,49 +402,65 @@ func TestClaudeDesktopRecoveryAcrossAtomicMutation(t *testing.T) {
 }
 
 func TestClaudeDesktopRecoveryReconcilesUnrelatedEditDuringRestore(t *testing.T) {
-	home := t.TempDir()
-	t.Setenv("HOME", home)
-	t.Setenv("TOFA_PROFILE_TEST_CHILD", "1")
-	old := claudeDesktopOSAScript
-	claudeDesktopOSAScript = filepath.Join(home, "osascript")
-	t.Cleanup(func() { claudeDesktopOSAScript = old })
-	if err := os.WriteFile(claudeDesktopOSAScript, []byte("#!/bin/sh\necho false\n"), 0700); err != nil {
-		t.Fatal(err)
-	}
-	p, err := acquireClaudeDesktopProfile()
-	if err != nil {
-		t.Fatal(err)
-	}
-	config := p.paths(p.id)[ordinarySelector]
-	if err = os.MkdirAll(filepath.Dir(config), 0700); err != nil {
-		t.Fatal(err)
-	}
-	if err = os.WriteFile(config, []byte(`{"deploymentMode":"1p","setting":"prior"}`), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if err = p.Activate("http://127.0.0.1:7777", "fixture", "test/model"); err != nil {
-		t.Fatal(err)
-	}
-	competing := true
-	p.rename = func(src, dst string, flags uint32) error {
-		if dst == config && flags == unix.RENAME_SWAP && competing {
-			competing = false
-			if err := os.WriteFile(config, []byte(`{"deploymentMode":"3p","setting":"latest"}`), 0600); err != nil {
-				return err
+	for _, metadataOnly := range []bool{false, true} {
+		t.Run(fmt.Sprintf("metadataOnly=%t", metadataOnly), func(t *testing.T) {
+			home := t.TempDir()
+			t.Setenv("HOME", home)
+			t.Setenv("TOFA_PROFILE_TEST_CHILD", "1")
+			old := claudeDesktopOSAScript
+			claudeDesktopOSAScript = filepath.Join(home, "osascript")
+			t.Cleanup(func() { claudeDesktopOSAScript = old })
+			if err := os.WriteFile(claudeDesktopOSAScript, []byte("#!/bin/sh\necho false\n"), 0700); err != nil {
+				t.Fatal(err)
 			}
-		}
-		return unix.RenamexNp(src, dst, flags)
-	}
-	if err = p.Close(); err != nil {
-		t.Fatal(err)
-	}
-	raw, err := readClaudeFile(config)
-	if err != nil {
-		t.Fatal(err)
-	}
-	obj, err := claudeObject(raw)
-	if err != nil || obj["deploymentMode"] != "1p" || obj["setting"] != "latest" {
-		t.Fatal("restore lost the concurrent settings edit")
+			p, err := acquireClaudeDesktopProfile()
+			if err != nil {
+				t.Fatal(err)
+			}
+			config := p.paths(p.id)[ordinarySelector]
+			if err = os.MkdirAll(filepath.Dir(config), 0700); err != nil {
+				t.Fatal(err)
+			}
+			if err = os.WriteFile(config, []byte(`{"deploymentMode":"1p","setting":"prior"}`), 0600); err != nil {
+				t.Fatal(err)
+			}
+			if err = p.Activate("http://127.0.0.1:7777", "fixture", "test/model"); err != nil {
+				t.Fatal(err)
+			}
+			competing := true
+			p.rename = func(src, dst string, flags uint32) error {
+				if dst == config && flags == unix.RENAME_SWAP && competing {
+					competing = false
+					if metadataOnly {
+						if err := unix.Setxattr(config, "org.tofa.test", []byte("changed"), 0); err != nil {
+							return err
+						}
+					} else if err := os.WriteFile(config, []byte(`{"deploymentMode":"3p","setting":"latest"}`), 0600); err != nil {
+						return err
+					}
+				}
+				return unix.RenamexNp(src, dst, flags)
+			}
+			if err = p.Close(); err != nil {
+				t.Fatal(err)
+			}
+			raw, err := readClaudeFile(config)
+			if err != nil {
+				t.Fatal(err)
+			}
+			obj, err := claudeObject(raw)
+			expected := "latest"
+			if metadataOnly {
+				expected = "prior"
+				var value [7]byte
+				if n, err := unix.Getxattr(config, "org.tofa.test", value[:]); err != nil || string(value[:n]) != "changed" {
+					t.Fatal("restore lost the concurrent extended attribute", err)
+				}
+			}
+			if err != nil || obj["deploymentMode"] != "1p" || obj["setting"] != expected {
+				t.Fatal("restore lost the concurrent settings edit")
+			}
+		})
 	}
 }
 

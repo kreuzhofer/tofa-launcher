@@ -285,6 +285,34 @@ func (p *claudeDesktopProfile) snapshot() ([]claudeFile, []any, error) {
 	}
 	return files, entries, nil
 }
+func (p *claudeDesktopProfile) plan(gateway, bearer, model string) ([]claudeFile, [][]byte, error) {
+	label := model + " (Token Factory)"
+	entry := map[string]any{"id": p.id, "name": label}
+	sets := []map[string]any{
+		{"inferenceProvider": "gateway", "inferenceGatewayAuthScheme": "bearer", "inferenceGatewayBaseUrl": gateway, "inferenceGatewayApiKey": bearer, "inferenceModels": []any{map[string]any{"name": claudeDesktopSlot, "labelOverride": label}}},
+		{"appliedId": p.id, "entries": []any{entry}}, {"deploymentMode": "3p"}, {"deploymentMode": "3p"},
+	}
+	files, entries, err := p.snapshot()
+	if err != nil {
+		return nil, nil, err
+	}
+	sets[profileLibrary]["entries"] = append(entries, entry)
+	outputs := make([][]byte, len(files))
+	for role := range files {
+		files[role].Set = sets[role]
+		obj, err := claudeObject(files[role].Before)
+		if err != nil {
+			return nil, nil, err
+		}
+		maps.Copy(obj, sets[role])
+		outputs[role], err = encodeClaudeSettings(obj)
+		if err != nil {
+			return nil, nil, err
+		}
+	}
+	return files, outputs, nil
+}
+
 func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 	if err := checkClaudeDesktopPolicy(); err != nil {
 		return err
@@ -300,29 +328,9 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 		return err
 	}
 	receipt := &claudeReceipt{ID: id, Agent: agent, Log: p.log, TrackWrites: true}
-	label := model + " (Token Factory)"
-	entry := map[string]any{"id": id, "name": label}
-	sets := []map[string]any{
-		{"inferenceProvider": "gateway", "inferenceGatewayAuthScheme": "bearer", "inferenceGatewayBaseUrl": gateway, "inferenceGatewayApiKey": bearer, "inferenceModels": []any{map[string]any{"name": claudeDesktopSlot, "labelOverride": label}}},
-		{"appliedId": id, "entries": []any{entry}}, {"deploymentMode": "3p"}, {"deploymentMode": "3p"},
-	}
-	files, entries, err := p.snapshot()
+	files, outputs, err := p.plan(gateway, bearer, model)
 	if err != nil {
 		return err
-	}
-	sets[profileLibrary]["entries"] = append(entries, entry)
-	outputs := make([][]byte, len(files))
-	for role := range files {
-		files[role].Set = sets[role]
-		obj, err := claudeObject(files[role].Before)
-		if err != nil {
-			return err
-		}
-		maps.Copy(obj, sets[role])
-		outputs[role], err = encodeClaudeSettings(obj)
-		if err != nil {
-			return err
-		}
 	}
 	receipt.Files = files
 	paths := p.paths(id)

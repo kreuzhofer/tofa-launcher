@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"syscall"
 
@@ -33,6 +34,45 @@ type claudeMutation struct {
 	LaunchID      string
 	Target        string
 	Before, After *claudeFileStamp
+}
+
+// The displaced inode can have unchanged contents but a newer Finder tag or
+// other extended attribute. Include each name and value in its journal stamp.
+func claudeAttributeDigest(fd int) ([]byte, error) {
+	size, err := unix.Flistxattr(fd, nil)
+	if err != nil {
+		return nil, err
+	}
+	names := make([]byte, size)
+	if size != 0 {
+		n, err := unix.Flistxattr(fd, names)
+		if err != nil {
+			return nil, err
+		}
+		names = names[:n]
+	}
+	attrs := strings.FieldsFunc(string(names), func(r rune) bool { return r == 0 })
+	sort.Strings(attrs)
+	hash := sha256.New()
+	for _, name := range attrs {
+		size, err := unix.Fgetxattr(fd, name, nil)
+		if err != nil {
+			return nil, err
+		}
+		if size > maxClaudeSettingsSize {
+			return nil, errors.New("Claude Desktop extended attribute exceeds 16 MiB")
+		}
+		value := make([]byte, size)
+		if size > 0 {
+			n, err := unix.Fgetxattr(fd, name, value)
+			if err != nil {
+				return nil, err
+			}
+			value = value[:n]
+		}
+		fmt.Fprintf(hash, "%s%c%x", name, 0, sha256.Sum256(value))
+	}
+	return hash.Sum(nil), nil
 }
 
 func stampClaudeFile(path string) (*claudeFileStamp, error) {
@@ -68,7 +108,11 @@ func stampClaudeFile(path string) (*claudeFileStamp, error) {
 	if !ok {
 		return nil, errors.New("invalid Claude Desktop access metadata")
 	}
-	stamp.Access = fmt.Sprintf("%d:%d:%o:%x", stat.Uid, stat.Gid, stat.Mode, sha256.Sum256(entries))
+	attrs, err := claudeAttributeDigest(fd)
+	if err != nil {
+		return nil, fmt.Errorf("could not inspect Claude Desktop extended attributes: %w", err)
+	}
+	stamp.Access = fmt.Sprintf("%d:%d:%o:%x:%x", stat.Uid, stat.Gid, stat.Mode, sha256.Sum256(entries), attrs)
 	copy(stamp.Digest[:], hash.Sum(nil))
 	return stamp, nil
 }

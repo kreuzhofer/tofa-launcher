@@ -164,11 +164,6 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 		return err
 	}
 	defer func() { result = errors.Join(result, profile.Close()) }()
-	// Read existing settings before quitting an ordinary instance. Activate
-	// reads them again after Desktop has finished its shutdown writes.
-	if _, _, err = profile.snapshot(); err != nil {
-		return err
-	}
 	if err = profile.SetDiagnosticLog(log, admitted); err != nil {
 		return err
 	}
@@ -188,6 +183,11 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 		return err
 	}
 	if running {
+		// Reject an invalid plan before quitting. Activate plans again after
+		// Desktop has finished its shutdown writes.
+		if _, _, err = profile.plan(gateway.URL, gateway.Token, admitted); err != nil {
+			return err
+		}
 		if err = quitClaudeDesktop(); err != nil {
 			return err
 		}
