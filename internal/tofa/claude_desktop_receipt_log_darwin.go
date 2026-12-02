@@ -1,13 +1,11 @@
 package tofa
 
 import (
-	"encoding/json"
 	"errors"
 	"os"
 	"path/filepath"
 	"regexp"
 	"syscall"
-	"time"
 )
 
 // Recovery may run after the launcher dies. Bind its single lifecycle record to
@@ -62,5 +60,5 @@ func (l *claudeRecoveryLog) record(phase string) error {
 	if info.Size() > 2<<20 {
 		return errors.New("Claude Desktop recovery diagnostics full")
 	}
-	return json.NewEncoder(file).Encode(map[string]string{"utc": time.Now().UTC().Format(time.RFC3339Nano), "event": "lifecycle", "phase": phase, "model": l.Model, "slot": claudeSlot})
+	return recordClaudeDesktopPhase(file, phase, l.Model)
 }

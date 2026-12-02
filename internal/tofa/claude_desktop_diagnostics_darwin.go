@@ -10,6 +10,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 // A random per-launch filename correlates the lifecycle and gateway events.
@@ -81,7 +83,12 @@ func openClaudeDesktopDiagnostics(store Store) (*os.File, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err = syscall.Flock(int(file.Fd()), syscall.LOCK_SH); err != nil {
+	// The relay and independent recovery process can append through separate
+	// file descriptions. Keep launcher writes atomic with respect to both.
+	if _, err = unix.FcntlInt(file.Fd(), unix.F_SETFL, unix.O_APPEND); err == nil {
+		err = syscall.Flock(int(file.Fd()), syscall.LOCK_SH)
+	}
+	if err != nil {
 		file.Close()
 		os.Remove(file.Name())
 		return nil, err

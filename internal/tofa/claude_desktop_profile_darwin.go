@@ -15,10 +15,11 @@ import (
 	"regexp"
 	"strings"
 	"syscall"
+
+	"golang.org/x/sys/unix"
 )
 
 const claudeRecoveryAgent = "org.tofa.claude-desktop-recovery"
-const claudeSlot = "claude-fable-5"
 
 type claudeFile struct {
 	Before []byte
@@ -182,8 +183,8 @@ func writeClaudeFile(path string, before, after []byte) error {
 		return err
 	}
 	if before == nil {
-		// Link installs the private, fully written inode only at an unoccupied path.
-		err = os.Link(stage.Name(), path)
+		// Install the staged inode only at an unoccupied destination.
+		err = unix.RenamexNp(stage.Name(), path, unix.RENAME_EXCL)
 	} else if err = check(); err == nil {
 		err = os.Rename(stage.Name(), path)
 	}
@@ -231,7 +232,7 @@ func (p *claudeDesktopProfile) Activate(gateway, bearer, model string) error {
 	label := model + " (Token Factory)"
 	entry := map[string]any{"id": id, "name": label}
 	sets := []map[string]any{
-		{"inferenceProvider": "gateway", "inferenceGatewayAuthScheme": "bearer", "inferenceGatewayBaseUrl": gateway, "inferenceGatewayApiKey": bearer, "inferenceModels": []any{map[string]any{"name": claudeSlot, "labelOverride": label}}},
+		{"inferenceProvider": "gateway", "inferenceGatewayAuthScheme": "bearer", "inferenceGatewayBaseUrl": gateway, "inferenceGatewayApiKey": bearer, "inferenceModels": []any{map[string]any{"name": claudeDesktopSlot, "labelOverride": label}}},
 		{"appliedId": id, "entries": []any{entry}}, {"deploymentMode": "3p"}, {"deploymentMode": "3p"},
 	}
 	paths := p.paths(id)

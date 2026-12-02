@@ -281,7 +281,7 @@ func TestClaudeDesktopRecoveryRetainsConflictAndRecordsOutcome(t *testing.T) {
 	if err = os.MkdirAll(dir, 0700); err != nil {
 		t.Fatal(err)
 	}
-	log, err := os.CreateTemp(dir, "session-*.jsonl")
+	log, err := openClaudeDesktopDiagnostics(Store{Dir: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,6 +303,9 @@ func TestClaudeDesktopRecoveryRetainsConflictAndRecordsOutcome(t *testing.T) {
 	receipt := filepath.Join(p.dir, "receipt.json")
 	if _, err = os.Stat(receipt); err != nil {
 		t.Fatal("missing recovery receipt")
+	}
+	if err = recordClaudeDesktopPhase(log, "closed", "test/model"); err != nil {
+		t.Fatal(err)
 	}
 	data, err := os.ReadFile(log.Name())
 	if err != nil {
