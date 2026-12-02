@@ -1,0 +1,26 @@
+# Restore Claude Desktop after an interrupted TOFA launch
+
+Quit the temporary Claude Desktop session to return to your previous deployment.
+TOFA restores the previous deployment selector and removes its gateway profile.
+Reopen Claude Desktop normally.
+
+If TOFA exits unexpectedly, a detached process asks Claude Desktop to quit and
+restores the saved deployment. A temporary per-user macOS LaunchAgent runs
+recovery at the next login after a restart. Keep the launcher executable in its
+installed location while a launch is active. To run recovery yourself, use
+
+```sh
+tofa recover claude-desktop
+```
+
+If Claude Desktop declines to quit, save your work, quit it, and repeat the
+command. Another active TOFA launch holds the exclusive lease until it exits.
+
+TOFA reconciles its own selector, profile entry and gateway settings while
+preserving unrelated edits. An ownership conflict identifies the file and
+field that changed. Review that edit and the previous value locally before
+retrying recovery. The private receipt remains under
+`~/Library/Application Support/TOFA/claude-desktop-recovery/` until restoration
+succeeds. It can contain private configuration and temporary credentials.
+Share the per-launch diagnostics when reporting a problem and keep the receipt
+private.

@@ -46,6 +46,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa launch claude [--model ID] [-- ARGS]
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
   tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
+  tofa recover claude-desktop                Restore an interrupted Claude Desktop launch
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
   tofa doctor                               Check local prerequisites; no inference
   tofa uninstall [--purge]                   Remove installation; optionally saved data
@@ -104,6 +105,9 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "help" || args[0] == "-h") {
 		fmt.Fprint(a.Out, help)
 		return nil
+	}
+	if len(args) > 0 && (args[0] == "recover" || args[0] == "__claude-desktop-watch") {
+		return claudeDesktopRecovery(args)
 	}
 	if a.Dir == "" {
 		var err error
