@@ -1,0 +1,59 @@
+diff --git a/packages/cli/src/lib/claude/stream.ts b/packages/cli/src/lib/claude/stream.ts
+index f871c5e..ebfa19e 100644
+--- a/packages/cli/src/lib/claude/stream.ts
++++ b/packages/cli/src/lib/claude/stream.ts
+@@ -337,9 +337,7 @@ export async function streamAnthropicFromNebius(
+       const mapped = await mapNebiusError(err.response);
+       return failAnthropicStream(res, mapped.anthropicStatus, mapped.anthropicType, mapped.message);
+     }
+-    // Mid-stream failure: best-effort close whatever block is open, then end.
+-    // The client already has partial output; we can't retroactively emit an
+-    // error event in a way Anthropic SSE expects after content has started.
++    return failAnthropicStream(res, 502, "api_error", "Token Factory stream interrupted");
+   }
+ 
+   stopReason = mapStopReason(upstreamFinishReason, {
+@@ -1032,6 +1030,7 @@ function failAnthropicStream(
+   type: string,
+   message: string,
+ ): StreamProxyResult {
++  res.emit("tofaStreamFailure", status);
+   writeSse(res, "error", { type: "error", error: { type, message } });
+   res.end();
+   return { ok: false, status, error: message };
+diff --git a/packages/cli/src/lib/nebius-client.ts b/packages/cli/src/lib/nebius-client.ts
+index 3de8da5..f5c73d1 100644
+--- a/packages/cli/src/lib/nebius-client.ts
++++ b/packages/cli/src/lib/nebius-client.ts
+@@ -216,17 +216,7 @@ export async function postChatCompletion(
+   signal?: AbortSignal,
+   fit?: ContextFitConfig,
+ ): Promise<Response> {
+-  const doFetch = withModelFallback(
+-    (body: string) =>
+-      payload.stream === true
+-        ? streamFetchOnce(body, options, signal)
+-        : postChatCompletionOnce(body, options, signal),
+-    signal,
+-  );
+-  if (!fit) {
+-    return doFetch(JSON.stringify(payload));
+-  }
+-  return fetchWithContextFit(payload, fit, doFetch);
++  return fetchNebiusResponse(JSON.stringify(payload), options, signal, 0);
+ }
+ 
+ /** One transient-retry attempt-set against Nebius, sending `body` verbatim. */
+@@ -289,11 +279,7 @@ export async function postChatCompletionStream(
+   body?: string,
+   fit?: ContextFitConfig,
+ ): Promise<Response> {
+-  const doFetch = withModelFallback((b: string) => streamFetchOnce(b, options, signal), signal);
+-  if (body !== undefined || !fit) {
+-    return doFetch(body ?? JSON.stringify(payload));
+-  }
+-  return fetchWithContextFit(payload, fit, doFetch);
++  return fetchNebiusResponse(body ?? JSON.stringify(payload), options, signal, 0);
+ }
+ 
+ async function streamFetchOnce(

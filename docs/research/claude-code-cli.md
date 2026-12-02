@@ -1,0 +1,25 @@
+# Experimental Claude Code CLI
+
+The initial combination is Claude Code 2.1.334, macOS ARM64, and `moonshotai/Kimi-K3.1-Pro`. Install Node.js 22 or newer on PATH. The live check used Node 26.10.0. TOFA locates Claude Code on PATH or in ~/.local/bin. Use the existing TOFA Token Factory login. Claude Code is the client and Kimi is the inference model. Anthropic documents its gateway support for Claude models. Compatibility here is based on the observed session. [Anthropic gateway documentation](https://code.claude.com/docs/en/llm-gateway)
+
+## Launch behaviour
+
+TOFA fetches the authenticated project catalog and starts a private local relay on an ephemeral IPv4 loopback port. Claude receives a temporary bearer token and model selection through its process environment. The Token Factory credential reaches the relay over an inherited pipe. Only the fixed project endpoint and selected model are eligible for forwarding. Before passing a prompt to Claude, TOFA asks the installed CLI for its effective settings using a control request. The relay admits inference only after Claude confirms the expected model, provider and routing settings. A conflicting provider setting or a client that cannot report its effective settings stops the launch. TOFA rejects upstream redirects. The relay ends when the launcher closes its pipe.
+
+Ollama starts the installed Claude CLI with inherited terminal streams, a process-scoped Anthropic base URL and token, host-managed provider selection, and model tiers pointed at the selected model. Its backend implements Messages. TOFA uses the same process-scoped launch pattern with a private per-session settings file below managed settings in Claude’s precedence order. TOFA leaves the host-managed override disabled. [Settings precedence](https://code.claude.com/docs/en/settings) Token Factory advertises Chat Completions and Responses in its OpenAPI document. An authenticated empty POST to its Messages URL returned HTTP 404. Nebius documents a relay for this integration. [Ollama launcher at the inspected revision](https://github.com/ollama/ollama/blob/abd187bdc55a9e6ebaf96fa0c6e142efd21a769d/cmd/launch/claude.go) · [Token Factory OpenAPI](https://api.tokenfactory.nebius.com/openapi.json) · [Nebius cookbook](https://dev.nebius.com/cookbook/claude-code-token-factory-relay)
+
+The executable embeds the pinned MIT-licensed NConnect translation functions. It needs no separate NConnect installation, shared daemon or shell configuration. The translator receives a disposable home. The fixed endpoint guard permits one upstream Chat Completions request per client Messages request. Claude owns local tool permissions. TOFA does not provide a Codex Guardian or change managed policy for this client. [Pinned NConnect source](https://github.com/Studio1-OSS/nconnect/tree/30d3c4906ce876b030c44204af11f794cc149037)
+
+## Verification and limits
+
+A headless run through the public launch command used a fresh synthetic workspace. The installed Claude Code streamed a response, invoked Read, returned an unpredictable word from the file, and resumed the same session in a second CLI process. The resumed client streamed the correct word from conversation history. The scoped upstream probe observed the selected model and the tool result. The ordinary Claude configuration and credential file hashes compared equal before and after the check. Ordinary Claude subsequently reported an active login. Automated public-launch tests cover a rejected bearer token, rejected model switch and successful translation against an owned upstream.
+
+The first candidate qualifies text, a local read tool and resumed conversation. Interactive terminal rendering, managed enterprise policies, other tools, server-side web search, additional models, other operating systems and Claude Desktop have no qualification claim here. Changing the model requires leaving the experimental session. TOFA keeps the existing Claude permission settings in effect.
+
+After the TOFA flags and a literal `--`, the initial CLI supports a final prompt and the flags `--bare`, `--print`/`-p`, `--verbose`, `--include-partial-messages`, `--tools`, `--allowedTools`, `--output-format`, `--session-id`, `--resume` and `--max-turns`. For example:
+
+```sh
+tofa launch claude --model moonshotai/Kimi-K3.1-Pro --allow-unverified -- --print "Summarize this project."
+```
+
+TOFA prints a per-launch JSONL diagnostics path to stderr under its configuration directory in diagnostics/claude. It records model, UTC time, per-launch request number, HTTP status, elapsed time and completion state. Prompts, tool content, responses and credentials are excluded. The files are private to the local user and can be removed after investigation.
