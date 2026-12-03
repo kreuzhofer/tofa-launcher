@@ -289,8 +289,8 @@ Routes are `adapted`, `direct`, and `relay`. Roles are `main`, `guardian`, and
 verified models. The new policy takes effect on the next launch.
 
 A saved Codex Desktop conversation can identify its model by ID alone. If a
-new native catalog lists the same ID as a disabled Token Factory model, TOFA
-refuses the ambiguous routed turn and displays the disable reason. Select
+new native catalog lists the same ID as a Token Factory model that has become
+unavailable, TOFA refuses the ambiguous routed turn and explains the cause. Select
 another available model explicitly to continue. Conversations using the
 ordinary native provider continue to use that provider.
 

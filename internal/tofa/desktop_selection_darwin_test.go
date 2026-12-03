@@ -412,10 +412,11 @@ func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
 	}
 }
 
-func TestDisabledTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
+func TestUnavailableTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
 	tofa.SetTestModelDisables(t, `[{"id":"moonshotai/Kimi-K3","role":"main","reason":"Pending service repair"},{"id":"gpt-6-astra","reason":"Token Factory entry paused"}]`)
+	tofa.SetTestNamingMetadata(t, "function_calling", false)
 	bundle, capture := desktopFixture(t, "ignore")
-	catalog := `{"models":[{"slug":"moonshotai/Kimi-K3","display_name":"Native Kimi"},{"slug":"gpt-6-astra","display_name":"Astra"}]}`
+	catalog := `{"models":[{"slug":"moonshotai/Kimi-K3","display_name":"Native Kimi"},{"slug":"zai-org/GLM-5.4","display_name":"Native GLM"},{"slug":"nvidia/Nemotron-3_5-Lightning","display_name":"Native Lightning"},{"slug":"gpt-6-astra","display_name":"Astra"}]}`
 	if err := os.WriteFile(filepath.Join(bundle, "Contents/Resources/native-catalog.json"), []byte(catalog), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -439,8 +440,15 @@ func TestDisabledTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
 		id     string
 		mixed  bool
 		status int
+		reason string
 	}{
-		{"moonshotai/Kimi-K3", true, 400}, {"moonshotai/Kimi-K3", false, 400}, {"gpt-6-astra", true, 200},
+		{"moonshotai/Kimi-K3", true, 400, "Pending service repair"},
+		{"moonshotai/Kimi-K3", false, 400, "Pending service repair"},
+		{"zai-org/GLM-5.4", true, 400, "not available in this project's catalog"},
+		{"zai-org/GLM-5.4", false, 400, "not available in this project's catalog"},
+		{"nvidia/Nemotron-3_5-Lightning", true, 400, "incompatible model metadata"},
+		{"nvidia/Nemotron-3_5-Lightning", false, 400, "incompatible model metadata"},
+		{"gpt-6-astra", true, 200, ""},
 	} {
 		request, err := http.NewRequest("POST", child.Env["TOFA_DESKTOP_CONTEXT"]+"/responses", strings.NewReader(`{"model":"`+tc.id+`","stream":true,"input":[]}`))
 		if err != nil {
@@ -458,7 +466,7 @@ func TestDisabledTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
 		}
 		raw, _ := io.ReadAll(response.Body)
 		response.Body.Close()
-		if response.StatusCode != tc.status || tc.status == 400 && (!strings.Contains(string(raw), "Pending service repair") || !strings.Contains(string(raw), "moonshotai/Kimi-K3") || nativeCalls.Load() != 0 || tfCalls.Load() != 0) {
+		if response.StatusCode != tc.status || tc.status == 400 && (!strings.Contains(string(raw), tc.reason) || !strings.Contains(string(raw), tc.id) || nativeCalls.Load() != 0 || tfCalls.Load() != 0) {
 			t.Errorf("model %s mixed=%t response %d %s; native=%d tf=%d", tc.id, tc.mixed, response.StatusCode, raw, nativeCalls.Load(), tfCalls.Load())
 		}
 	}
