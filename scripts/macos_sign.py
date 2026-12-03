@@ -49,7 +49,7 @@ def sign(version, source, output):
                                 '--identifier', 'io.github.kreuzhofer.tofa', '--sign', identity,
                                 *keychain_args, binary], check=True)
                 subprocess.run(['codesign', '--verify', '--strict', '-R',
-                                'anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
+                                '=anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists',
                                 binary], check=True)
                 package.write(binary, binary.name)
         notarize(archive, keychain_args)

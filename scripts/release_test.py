@@ -180,6 +180,7 @@ elif args[:2] != ["release", "edit"]:
                 command[-1].write_bytes(b'signed ' + command[-1].read_bytes())
             else:
                 self.assertIn('--verify', command)
+                self.assertTrue(command[command.index('-R') + 1].startswith('='))
 
         def accepted(archive, _):
             with zipfile.ZipFile(archive) as submission:
