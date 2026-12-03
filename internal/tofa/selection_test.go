@@ -203,7 +203,7 @@ func TestHelpExplainsGuardianSelectionContract(t *testing.T) {
 	if err := app.Run([]string{"--help"}); err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"--guardian-model ID", "zai-org/GLM-5.3-Flash", "native reviewer", "metadata", "deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3", "Supported desktop pairs", "Supported CLI mains on macOS ARM64", "Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3", "Other CLI combinations remain Experimental", "Desktop naming uses nvidia/Nemotron-3_5-Lightning independently", "Choose an app, then a main model", "Fresh interactive launches run first-use setup", "authenticate the catalog before selection", "Interactive bare launches choose Codex CLI, Codex desktop or Claude Code CLI"} {
+	for _, want := range []string{"--guardian-model ID", "zai-org/GLM-5.3-Flash", "native reviewer", "metadata", "deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3", "Supported desktop pairs", "Supported CLI mains on macOS ARM64", "Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3", "Other CLI combinations remain Experimental", "Desktop naming uses nvidia/Nemotron-3_5-Lightning independently", "Choose an app, then a main model", "Fresh interactive launches run first-use setup", "authenticate the catalog before selection", "Interactive bare launches choose Codex CLI, Codex desktop, Claude Code CLI or Experimental Claude Desktop"} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("help missing %q", want)
 		}

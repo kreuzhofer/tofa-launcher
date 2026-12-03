@@ -44,8 +44,10 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa auth logout                          Remove locally saved credentials
   tofa models [--project-id ID]              List available models
   tofa launch claude [--model ID] [-- ARGS]
+  tofa launch claude-desktop [--model ID]    Open Experimental Claude Desktop on macOS ARM64
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
   tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
+  tofa recover claude-desktop                Restore an interrupted Claude Desktop launch
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
   tofa doctor                               Check local prerequisites; no inference
   tofa uninstall [--purge]                   Remove installation; optionally saved data
@@ -65,7 +67,7 @@ See docs/evaluation/cli-windows-2026-10-05.md for baselines and evidence limits.
 Choose an available compatible model in the picker or with --model ID.
 Models in the catalog are not certified by availability.
 Fresh interactive launches run first-use setup and authenticate the catalog before selection.
-Existing logins skip setup. Interactive bare launches choose Codex CLI, Codex desktop or Claude Code CLI.
+Existing logins skip setup. Interactive bare launches choose Codex CLI, Codex desktop, Claude Code CLI or Experimental Claude Desktop.
 Omit --model to choose its main model next; Up/Down and Enter select, Escape/Ctrl-C cancels.
 Scripts must supply --model ID. Saved model preferences never bypass the picker.
 Both selected roles must be available in the project and have compatible model metadata.
@@ -104,6 +106,9 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 	if len(args) == 1 && (args[0] == "--help" || args[0] == "help" || args[0] == "-h") {
 		fmt.Fprint(a.Out, help)
 		return nil
+	}
+	if len(args) > 0 && (args[0] == "recover" || args[0] == "__claude-desktop-watch") {
+		return claudeDesktopRecovery(args)
 	}
 	if a.Dir == "" {
 		var err error
@@ -270,6 +275,9 @@ func (a *App) ask(label string, secret bool) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 func (a *App) launch(ctx context.Context, s Store, args []string) (result error) {
+	if len(args) > 0 && args[0] == "claude-desktop" {
+		return a.launchClaudeDesktop(ctx, s, args[1:])
+	}
 	if len(args) > 0 && args[0] == "claude" {
 		return a.launchClaude(ctx, s, args[1:])
 	}

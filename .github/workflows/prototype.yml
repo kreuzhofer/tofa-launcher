@@ -38,7 +38,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes zsh
           test -x /bin/zsh
-      - run: go test -race ./...
+      # The macOS lifecycle fixtures share one Go package and exceeded the
+      # default 10-minute package timeout on hosted runners.
+      - run: go test -race -timeout=15m ./...
       - run: go vet ./...
       - run: python3 scripts/install_test.py
         if: runner.os != 'Windows'
@@ -61,6 +63,11 @@ jobs:
       - name: Compiled launcher model picker terminal checks
         if: runner.os != 'Windows'
         run: python3 scripts/picker_test.py -v
+      - name: Claude Desktop gateway and public launch checks
+        if: runner.os == 'macOS'
+        run: |
+          node --test scripts/claude_desktop_gateway_test.mjs
+          python3 scripts/claude_desktop_launch_test.py -v
       - name: Offline live-harness qualification checks
         if: runner.os != 'Windows'
         run: python3 scripts/live_compat_test.py -f
