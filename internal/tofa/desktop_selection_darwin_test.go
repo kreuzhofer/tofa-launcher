@@ -10,6 +10,8 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kreuzhofer/tofa-launcher/internal/tofa"
 )
 
 func TestDesktopSupportedMainLaunchesWithoutExperimentalOptIn(t *testing.T) {
@@ -382,5 +384,30 @@ func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
 	stop()
 	if !strings.Contains(out.String(), "6 Ready, 19 Unavailable") || !strings.Contains(out.String(), "tofa models --target codex-desktop") || strings.Contains(out.String(), "Desktop model unavailable:") {
 		t.Errorf("unexpected readiness output: %s", out)
+	}
+}
+
+func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
+	tofa.SetTestModelDisables(t, `[{"id":"nvidia/Nemotron-3_5-Lightning","target":"codex-desktop","role":"naming","reason":"Naming temporarily unavailable"}]`)
+	bundle, capture := desktopFixture(t, "ignore")
+	var calls atomic.Int32
+	app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, "ok") }, nil)
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	defer stop()
+	raw, err := os.ReadFile("testdata/desktop-luna6-title-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, token := child.Env["TOFA_DESKTOP_CONTEXT"], desktopInferenceToken(t, child)
+	rejected := adapterRequest(t, endpoint, token, string(raw))
+	message, _ := io.ReadAll(rejected.Body)
+	rejected.Body.Close()
+	if rejected.StatusCode != 400 || !strings.Contains(string(message), "Naming temporarily unavailable") || calls.Load() != 0 {
+		t.Fatalf("title response %d %s; calls=%d", rejected.StatusCode, message, calls.Load())
+	}
+	accepted := adapterRequest(t, endpoint, token, `{"model":"zai-org/GLM-5.3","input":[]}`)
+	accepted.Body.Close()
+	if accepted.StatusCode != 200 || calls.Load() != 1 {
+		t.Fatalf("main dispatch %d; calls=%d", accepted.StatusCode, calls.Load())
 	}
 }

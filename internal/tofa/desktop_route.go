@@ -13,7 +13,7 @@ type desktopRoute struct {
 	ready               chan struct{}
 	claim               chan int
 	mainPID             *atomic.Int64
-	mainModels          map[string]bool
+	inventory           modelInventory
 	services            map[string]inferenceService
 	namingUnavailable   string
 }

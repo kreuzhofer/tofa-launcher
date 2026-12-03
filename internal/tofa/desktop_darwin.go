@@ -335,10 +335,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	if route.namingUnavailable != "" {
 		fmt.Fprintln(a.Out, "Automatic naming unavailable:", route.namingUnavailable)
 	}
-	route.mainModels = make(map[string]bool, len(mainModels))
-	for _, identity := range mainModels {
-		route.mainModels[identity] = true
-	}
+	route.inventory = inventory
 	adapter.desktop.Store(route)
 	shellDir, err := prepareDesktopShell(ctx, root)
 	if err != nil {

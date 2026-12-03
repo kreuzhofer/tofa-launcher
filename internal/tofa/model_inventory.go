@@ -23,6 +23,11 @@ func resolveModelInventory(models []Model, target, route, guardian string) (mode
 		return inventory, err
 	}
 	inventory.registry = registry
+	if target == "codex-desktop" {
+		if reason := registry.disableReason(desktopNamingModel, target, route, "naming"); reason != "" {
+			inventory.namingUnavailable = fmt.Sprintf("naming model %s: %s", desktopNamingModel, reason)
+		}
+	}
 	for _, model := range models {
 		var choice pickerChoice
 		if isClaudeTarget(target) {
@@ -38,7 +43,14 @@ func resolveModelInventory(models []Model, target, route, guardian string) (mode
 			if model.ID == desktopNamingModel {
 				choice.disabled = "Reviewed for automatic naming only in Codex"
 			}
-			inventory.guardians[model.ID] = choice
+			guardianChoice := choice
+			if reason := registry.disableReason(model.ID, target, route, "guardian"); reason != "" {
+				guardianChoice.disabled = reason
+			}
+			inventory.guardians[model.ID] = guardianChoice
+		}
+		if reason := registry.disableReason(model.ID, target, route, "main"); reason != "" {
+			choice.disabled = reason
 		}
 		choice.status, err = selectionStatus(target, route, model.ID, guardian)
 		if err != nil {

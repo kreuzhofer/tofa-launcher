@@ -347,7 +347,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 		return err
 	}
 	status := selected.status
-	catalog, err := prepareModelCatalog(*model, *guardian)
+	catalog, err := inventory.prepareModelCatalog(*model)
 	if err != nil {
 		return err
 	}

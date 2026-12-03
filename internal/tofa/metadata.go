@@ -28,13 +28,19 @@ type modelMetadata struct {
 var errAwaitingMetadata = errors.New("Awaiting model metadata")
 
 type modelRegistry struct {
-	Models map[string]modelMetadata `json:"models"`
+	Disables []modelDisable           `json:"disables,omitempty"`
+	Models   map[string]modelMetadata `json:"models"`
 }
 
 func bundledModelRegistry() (modelRegistry, error) {
 	var registry modelRegistry
 	if err := json.Unmarshal(registrySnapshot, &registry); err != nil || registry.Models == nil {
 		return registry, errors.New("invalid bundled model registry")
+	}
+	for _, rule := range registry.Disables {
+		if err := rule.validate(); err != nil {
+			return registry, err
+		}
 	}
 	return registry, nil
 }
@@ -63,11 +69,8 @@ func (registry modelRegistry) codexMetadata(identity string) (modelMetadata, err
 	return candidate, nil
 }
 
-func prepareModelCatalog(model, guardian string) (string, error) {
-	return prepareModelCatalogInDir(model, guardian, "")
-}
-
-func prepareModelCatalogInDir(model, guardian, dir string) (string, error) {
+func (inventory modelInventory) prepareModelCatalog(model string) (string, error) {
+	guardian := inventory.guardian
 	identities := []string{model}
 	if guardian != "" && guardian != model {
 		identities = append(identities, guardian)
@@ -82,9 +85,14 @@ func prepareModelCatalogInDir(model, guardian, dir string) (string, error) {
 		if err != nil {
 			return "", err
 		}
+		if identity != model {
+			if _, err := inventory.require("main", identity); err != nil {
+				entry["visibility"] = "hide"
+			}
+		}
 		entries = append(entries, entry)
 	}
-	return writeModelCatalog(entries, dir)
+	return writeModelCatalog(entries, "")
 }
 
 func modelCatalogEntry(identity, guardian string) (map[string]any, error) {

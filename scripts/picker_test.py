@@ -462,6 +462,31 @@ class PickerTests(PickerFixture):
         self.finish()
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
 
+    def test_disabled_main_shows_maintainer_reason_only_on_matching_route(self):
+        registry_path = ROOT / 'internal/tofa/assets/model-registry.json'
+        registry = json.loads(registry_path.read_text())
+        registry['disables'] = [{'id': KIMI, 'target': 'codex', 'route': 'adapted',
+                                 'role': 'main', 'reason': 'Provider maintenance for adapted chat'}]
+        policy = self.home / 'registry.json'
+        policy.write_text(json.dumps(registry))
+        overlay = self.home / 'overlay.json'
+        overlay.write_text(json.dumps({'Replace': {str(registry_path): str(policy)}}))
+        binary = self.home / 'policy-launcher'
+        subprocess.run(['go', 'build', '-overlay', str(overlay), '-o', str(binary),
+                        './scripts/fixtures/picker_launcher'], cwd=ROOT, check=True)
+        self.start(['launch', 'codex'], binary=binary)
+        self.read_until('[ Ready 2 ]   Unavailable 2')
+        os.write(self.master, b'\tkimi')
+        self.wait_for_screen(lambda lines: any('Unavailable: Provider maintenance for adapted chat' in line for line in lines))
+        os.write(self.master, b'\r\x03')
+        self.finish(1)
+        self.assertFalse(self.marker.exists())
+        self.start(['launch', 'codex', '--direct'], binary=binary)
+        self.read_until('[ Ready 3 ]   Unavailable 1')
+        os.write(self.master, b'kimi\r')
+        self.finish()
+        self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
+
     def test_unavailable_view_explains_offscreen_models_without_launch(self):
         long_id = 'unknown/' + 'x' * 180
         self.models = [DEEPSEEK] + [f'unknown/model-{i:02}' for i in range(30)] + [long_id]

@@ -263,6 +263,27 @@ marks an absent declaration. The preview reads provider facts only and writes to
 stdout. Eligibility, disables, client aliases and dated evaluation evidence
 remain under maintainer control.
 
+### Disable a Token Factory model
+
+Maintainers can add an ordered `disables` array alongside `models` in
+`internal/tofa/assets/model-registry.json`. Every entry needs an exact provider
+ID and a user-readable reason. Omit the scope fields for a global disable.
+
+```json
+{
+  "id": "provider/model",
+  "target": "codex-desktop",
+  "route": "adapted",
+  "role": "main",
+  "reason": "The provider is repairing streaming for this model."
+}
+```
+
+The optional target is `codex`, `codex-desktop`, `claude`, or `claude-desktop`.
+Routes are `adapted`, `direct`, and `relay`. Roles are `main`, `guardian`, and
+`naming`. TOFA displays the first matching reason, including for previously
+verified models. The new policy takes effect on the next launch.
+
 ## Try the local build
 
 Developers need Go 1.26 or newer. Users of a compiled artifact need no Go, Python,

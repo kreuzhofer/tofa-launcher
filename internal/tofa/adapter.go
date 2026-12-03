@@ -275,10 +275,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel stri
 				var review map[string]json.RawMessage
 				json.Unmarshal(body, &review)
 				_, _, _, isReview := approvalReviewFormat(review)
-				allowedMain := payload.Model == selectedModel
-				if route := adapter.desktop.Load(); route != nil {
-					allowedMain = route.mainModels[payload.Model]
-				}
+				_, mainErr := inventory.require("main", payload.Model)
 				message := ""
 				if isDesktopCompaction(payload.ClientMetadata) {
 					message = "automatic context compaction is unsupported; request was not sent upstream. Select a model with enough context or start a new conversation; the saved conversation history is retained."
@@ -288,13 +285,8 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel stri
 					message = "unsupported desktop approval review contract; request was not sent upstream"
 				} else if isReview && payload.Model != guardian {
 					message = "unsupported Guardian model; relaunch with the configured --guardian-model; request was not sent upstream"
-				} else if !allowedMain && !(payload.Model == guardian && isReview) && !titleRouted {
-					message = "unsupported model; request was not sent upstream"
-					if _, err := metadataFor(payload.Model); err == nil {
-						message = "Token Factory conversation model " + payload.Model + " is unavailable in this launch's project catalog; request was not sent upstream. Check project availability and relaunch to refresh the catalog, or explicitly select an available model."
-					} else {
-						message = "unsupported model: " + err.Error() + "; request was not sent upstream. Explicitly select an available model with compatible metadata; relaunch after catalog or launcher metadata updates."
-					}
+				} else if mainErr != nil && !(payload.Model == guardian && isReview) && !titleRouted {
+					message = "unsupported model: " + mainErr.Error() + "; request was not sent upstream. Explicitly select an available model."
 					if isDesktopTitle(payload.ClientMetadata) {
 						message = "automatic title generation is unavailable: the desktop requested an unsupported model; request was not sent upstream"
 					}
