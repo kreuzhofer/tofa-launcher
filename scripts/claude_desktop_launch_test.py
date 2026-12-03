@@ -1,6 +1,7 @@
 """Public launcher against isolated Claude Desktop processes, profiles and upstream."""
 from concurrent.futures import ThreadPoolExecutor
 import csv
+import fcntl
 import http.client
 import threading
 import json
@@ -129,10 +130,20 @@ class ClaudeDesktopLaunch(PickerFixture):
         self.assertIn(b'synthetic reply', self.send(first, prompt))
         self.process.kill()
         self.process.wait(timeout=5)
-        for _ in range(100):
-            if self.ordinary.read_bytes() == self.original and not self.running.exists():
-                break
-            time.sleep(.05)
+        # Restoration writes ordinary settings before the independent recovery
+        # process releases its lease. Wait for both before the next launch.
+        lease = self.home / 'Library/Application Support/TOFA/claude-desktop-recovery/lease'
+        with lease.open('rb') as file:
+            for _ in range(100):
+                if self.ordinary.read_bytes() == self.original and not self.running.exists():
+                    try:
+                        fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        pass
+                time.sleep(.05)
+            else:
+                self.fail('Claude Desktop did not finish recovery and release its lease')
         self.assertEqual(self.ordinary.read_bytes(), self.original)
         self.assertFalse(self.running.exists())
         with self.assertRaises(urllib.error.URLError):
