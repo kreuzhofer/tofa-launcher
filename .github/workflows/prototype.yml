@@ -38,7 +38,9 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes zsh
           test -x /bin/zsh
-      - run: go test -race ./...
+      # The macOS lifecycle fixtures share one Go package and exceeded the
+      # default 10-minute package timeout on hosted runners.
+      - run: go test -race -timeout=15m ./...
       - run: go vet ./...
       - run: python3 scripts/install_test.py
         if: runner.os != 'Windows'
