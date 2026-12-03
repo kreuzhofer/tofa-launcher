@@ -7,6 +7,7 @@ import (
 )
 
 type modelInventory struct {
+	registry                modelRegistry
 	target, route, guardian string
 	choices                 []pickerChoice
 	guardians               map[string]pickerChoice
@@ -21,18 +22,24 @@ func resolveModelInventory(models []Model, target, route, guardian string) (mode
 	if err != nil {
 		return inventory, err
 	}
+	inventory.registry = registry
 	for _, model := range models {
-		choice := pickerChoice{identity: model.ID}
-		meta, err := registry.codexMetadata(model.ID)
-		if err != nil {
-			choice.disabled = err.Error()
+		var choice pickerChoice
+		if isClaudeTarget(target) {
+			choice = registry.claudeChoice(model)
 		} else {
-			choice.name = meta.DisplayName
+			choice.identity = model.ID
+			meta, err := registry.codexMetadata(model.ID)
+			if err != nil {
+				choice.disabled = err.Error()
+			} else {
+				choice.name = meta.DisplayName
+			}
+			if model.ID == desktopNamingModel {
+				choice.disabled = "Reviewed for automatic naming only in Codex"
+			}
+			inventory.guardians[model.ID] = choice
 		}
-		if model.ID == desktopNamingModel {
-			choice.disabled = "Reviewed for automatic naming only in Codex"
-		}
-		inventory.guardians[model.ID] = choice
 		choice.status, err = selectionStatus(target, route, model.ID, guardian)
 		if err != nil {
 			return inventory, err

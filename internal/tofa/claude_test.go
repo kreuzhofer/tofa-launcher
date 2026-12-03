@@ -25,7 +25,7 @@ func TestClaudePublicLaunch(t *testing.T) {
 		{"moonshotai/Kimi-K3.1-Pro", "nebius-kimi-k3-1-pro"},
 		{"zai-org/GLM-5.3-Flash", "nebius-glm-5-3-flash"},
 		{"deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash"},
-		{"example/new-chat-model", "example/new-chat-model"},
+		{"NousResearch/Hermes-4-405B", "nebius-hermes-4-405b"},
 	} {
 		t.Run(tc.model, func(t *testing.T) { testClaudePublicLaunch(t, tc.model, tc.alias) })
 	}
@@ -42,11 +42,7 @@ func testClaudePublicLaunch(t *testing.T, model, alias string) {
 			t.Error("wrong upstream identity")
 		}
 		if r.URL.Path == "/models" {
-			if model == "example/new-chat-model" {
-				fmt.Fprintf(w, `{"data":[{"id":%q,"architecture":{"modality":"text->text"},"context_length":65536,"supported_features":["tools"]}]}`, model)
-			} else {
-				fmt.Fprintf(w, `{"data":[{"id":%q}]}`, model)
-			}
+			fmt.Fprintf(w, `{"data":[{"id":%q}]}`, model)
 			return
 		}
 		if r.URL.Path != "/chat/completions" {
@@ -207,11 +203,11 @@ func TestClaudeModelExclusions(t *testing.T) {
 		if r.URL.Path != "/models" {
 			t.Error("unexpected inference")
 		}
-		fmt.Fprint(w, `{"data":[{"id":"zai-org/GLM-5.3-Flash","supported_features":[]},{"id":"audio","architecture":{"modality":"text->audio"},"supported_features":["tools"]},{"id":"unknown"}]}`)
+		fmt.Fprint(w, `{"data":[{"id":"zai-org/GLM-5.3-Flash","supported_features":[]},{"id":"NousResearch/Hermes-4-405B","architecture":{"modality":"text->audio"},"supported_features":["tools"]},{"id":"unknown","architecture":{"modality":"text->text"},"supported_features":["tools"]}]}`)
 	}))
 	defer server.Close()
 	app := tofa.App{Dir: dir, Vault: v, Out: io.Discard, Endpoint: server.URL, RunClient: func(args, env []string) error { t.Fatal("unavailable selection launched"); return nil }}
-	for id, reason := range map[string]string{"zai-org/GLM-5.3-Flash": "tool calling", "audio": "text output", "unknown": "Missing catalog metadata", "absent": "not available"} {
+	for id, reason := range map[string]string{"zai-org/GLM-5.3-Flash": "tool calling", "NousResearch/Hermes-4-405B": "text output", "unknown": "Awaiting model metadata", "absent": "not available"} {
 		err := app.Run([]string{"launch", "claude", "--model", id})
 		if err == nil || !strings.Contains(err.Error(), reason) {
 			t.Errorf("%s: %v", id, err)

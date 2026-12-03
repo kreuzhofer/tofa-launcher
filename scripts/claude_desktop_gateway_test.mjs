@@ -43,7 +43,7 @@ async function fixture(t, respond) {
   t.after(async () => { relay.stdin.end(); await exited; });
   const reader = createInterface({input:relay.stdout});
   const ready = once(reader,'line');
-  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,desktopSlot:slot,sessionDirectory:dir})+'\n');
+  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,metadata:{claude_alias:"nebius-kimi-k3-1-pro",claude_bundled_translation:true},desktopSlot:slot,sessionDirectory:dir})+'\n');
   const [port] = await ready;
   const url = 'http://127.0.0.1:'+port;
   const send = async (data, token='synthetic-local-secret', route='/v1/messages') => {

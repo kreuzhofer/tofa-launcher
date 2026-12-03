@@ -182,7 +182,7 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		if fs.NArg() != 0 {
 			return errors.New("unexpected models argument")
 		}
-		if *target != "" && *target != "codex-desktop" {
+		if *target != "" && *target != "codex-desktop" && !isClaudeTarget(*target) {
 			return fmt.Errorf("unknown inventory target %q", *target)
 		}
 		if !validText(*guardian, 512) {
@@ -203,7 +203,11 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 			return err
 		}
 		if *target != "" {
-			inventory, err := resolveModelInventory(models, *target, "adapted", *guardian)
+			route := "adapted"
+			if isClaudeTarget(*target) {
+				route, *guardian = "relay", ""
+			}
+			inventory, err := resolveModelInventory(models, *target, route, *guardian)
 			if err != nil {
 				return err
 			}

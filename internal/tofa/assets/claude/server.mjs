@@ -1,5 +1,5 @@
 // Received once over an inherited pipe. Closing the pipe ends this launch.
-import { existsSync, readFileSync, writeSync } from 'node:fs';
+import { existsSync, writeSync } from 'node:fs';
 import http from 'node:http';
 import readline from 'node:readline';
 import { Readable } from 'node:stream';
@@ -21,43 +21,28 @@ function logger(model, slot) {
     bytes += writeSync(3, JSON.stringify({utc:new Date().toISOString(), ...route, ...event})+'\n');
   };
 }
-function resolveEntry(entry) {
-  const {id, known, architecture, supported_features} = entry;
-  const [input, output] = (architecture?.modality ?? '').split('->');
-  if ((output && !output.split('+').includes('text')) || (input && !input.split('+').includes('text')) ||
-      (supported_features && !supported_features.includes('tools'))) {
-    throw Error('Requires text input, text output and tool calling.');
+// The launcher has already admitted this exact ID for the session. The
+// bundled translator retains model-specific reasoning, limits and aliases.
+function translationFor(model, metadata) {
+  if (metadata.claude_bundled_translation) {
+    const {alias, definition} = resolveClaudeModel(model);
+    if (definition.id !== model || alias !== metadata.claude_alias) {
+      throw Error('Claude relay definition does not match the reviewed model');
+    }
+    return definition;
   }
-  let bundled;
-  try { bundled = resolveClaudeModel(id); } catch { /* Consult the project catalog below. */ }
-  if (bundled) {
-    if (id === 'nconnect/auto' || bundled.definition.id !== id || !bundled.definition.tool_call) throw Error('Requires an exact, tool-capable chat model.');
-    return bundled;
-  }
-  if (!known && !(input && output && supported_features?.includes('tools'))) {
-    throw Error('Missing catalog metadata for text input, text output or tool calling.');
-  }
-  const definition = mapApiModel({...entry, context_length: entry.context_length || known?.context_window,
-    architecture: architecture ?? {modality: known.input_modalities.join('+')+'->text'},
-    supported_features: supported_features ?? ['tools']});
-  return {alias: id, definition};
+  return mapApiModel({id:model, name:metadata.display_name, context_length:metadata.context_window,
+    architecture:{modality:metadata.input_modalities.join('+')+'->'+metadata.output_modalities.join('+')},
+    supported_features:['tools']});
 }
 
-if (process.argv[2] === '--models') {
-  const choices = JSON.parse(readFileSync(0, 'utf8')).map(entry => {
-    try { return {id: entry.id, alias: resolveEntry(entry).alias}; }
-    catch (error) { return {id: entry.id, disabled: error.message}; }
-  });
-  process.stdout.write(JSON.stringify(choices));
-} else {
-  const lines = readline.createInterface({input: process.stdin});
-  lines.once('close', () => process.exit(0));
-  lines.once('line', start);
-}
+const lines = readline.createInterface({input: process.stdin});
+lines.once('close', () => process.exit(0));
+lines.once('line', start);
 function start(line) {
-  const {endpoint, project, key, token, model, entry, desktopSlot, sessionDirectory} = JSON.parse(line);
-  const {alias, definition} = resolveEntry(entry ?? {id:model});
-  if (definition.id !== model) throw Error('unsupported model');
+  const {endpoint, project, key, token, model, metadata, desktopSlot, sessionDirectory} = JSON.parse(line);
+  const alias = metadata.claude_alias;
+  const definition = translationFor(model, metadata);
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
   const record = logger(model,desktopSlot);
   record({event:'start',model});

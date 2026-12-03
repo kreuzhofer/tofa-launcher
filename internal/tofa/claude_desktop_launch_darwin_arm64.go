@@ -122,22 +122,21 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if err != nil {
 		return err
 	}
-	relay, err := prepareClaudeRelay(ctx, models)
+	inventory, err := resolveModelInventory(models, "claude-desktop", "relay", "")
 	if err != nil {
 		return err
 	}
-	defer relay.Close()
 	if *model == "" {
-		*model, err = a.pickMainModel(ctx, relay.Choices(), "Experimental Claude Desktop", "Token Factory", "selected main model")
+		*model, err = a.pickMainModel(ctx, inventory.choices, "Experimental Claude Desktop", "Token Factory", "selected main model")
 		if err != nil {
 			return err
 		}
 	}
-	selected, err := relay.Select(*model)
+	_, err = inventory.require("Claude", *model)
 	if err != nil {
 		return err
 	}
-	admitted = selected.entry.ID
+	admitted = *model
 	if err = step("restart_handoff"); err != nil {
 		return err
 	}
@@ -174,7 +173,12 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if endpoint == "" {
 		endpoint = Endpoint
 	}
-	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, selected, log, profile.dir)
+	relay, err := prepareClaudeRelay()
+	if err != nil {
+		return err
+	}
+	defer relay.Close()
+	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, *model, inventory.registry.Models[*model], log, profile.dir)
 	if err != nil {
 		return err
 	}
