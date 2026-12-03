@@ -2,13 +2,11 @@ package tofa
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net"
 	"os"
@@ -21,20 +19,11 @@ import (
 
 const claudeDesktopSlot = "claude-fable-5"
 
-type claudeCatalogEntry struct {
-	Model
-	Known *modelMetadata `json:"known,omitempty"`
-}
-
-type claudeModelDefinition struct{ ID, Alias, Disabled string }
-
 type claudeRelayRuntime struct {
 	scratch, node string
-	entries       []claudeCatalogEntry
-	definitions   []claudeModelDefinition
 }
 
-func prepareClaudeRelay(ctx context.Context, models []Model) (_ *claudeRelayRuntime, resultErr error) {
+func prepareClaudeRelay() (_ *claudeRelayRuntime, resultErr error) {
 	node, err := exec.LookPath("node")
 	if err != nil {
 		return nil, errors.New("install Node.js 22 or newer on PATH for the Claude relay")
@@ -57,60 +46,10 @@ func prepareClaudeRelay(ctx context.Context, models []Model) (_ *claudeRelayRunt
 			return nil, err
 		}
 	}
-	entries := make([]claudeCatalogEntry, 0, len(models))
-	for _, model := range models {
-		entry := claudeCatalogEntry{Model: model}
-		if known, err := metadataFor(model.ID); err == nil {
-			entry.Known = &known
-		}
-		entries = append(entries, entry)
-	}
-	catalogJSON, err := json.Marshal(entries)
-	if err != nil {
-		return nil, err
-	}
-	inspect := exec.CommandContext(ctx, node, filepath.Join(scratch, "server.mjs"), "--models")
-	inspect.Dir = scratch
-	inspect.Env = []string{"HOME=" + scratch, "NCONNECT_HOME=" + scratch}
-	inspect.Stdin = bytes.NewReader(catalogJSON)
-	raw, err := inspect.Output()
-	if err != nil {
-		return nil, errors.New("could not inspect the bundled Claude relay model catalog; verify Node.js 22 or newer")
-	}
-	var definitions []claudeModelDefinition
-	if err = json.Unmarshal(raw, &definitions); err != nil {
-		return nil, fmt.Errorf("invalid Claude relay catalog: %w", err)
-	}
-
-	return &claudeRelayRuntime{scratch: scratch, node: node, entries: entries, definitions: definitions}, nil
+	return &claudeRelayRuntime{scratch: scratch, node: node}, nil
 }
 
 func (r *claudeRelayRuntime) Close() { os.RemoveAll(r.scratch) }
-func (r *claudeRelayRuntime) Choices() []pickerChoice {
-	choices := make([]pickerChoice, 0, len(r.definitions))
-	for _, d := range r.definitions {
-		choices = append(choices, pickerChoice{identity: d.ID, status: "experimental (unverified)", disabled: d.Disabled})
-	}
-	return choices
-}
-
-type claudeRelaySelection struct {
-	entry claudeCatalogEntry
-	alias string
-}
-
-func (r *claudeRelayRuntime) Select(model string) (claudeRelaySelection, error) {
-	for i, d := range r.definitions {
-		if d.ID != model {
-			continue
-		}
-		if d.Disabled != "" {
-			return claudeRelaySelection{}, fmt.Errorf("Claude model %s: %s", model, d.Disabled)
-		}
-		return claudeRelaySelection{r.entries[i], d.Alias}, nil
-	}
-	return claudeRelaySelection{}, fmt.Errorf("Claude model %s: not available in this project's catalog", model)
-}
 
 type claudeRelaySession struct {
 	URL, Token string
@@ -133,7 +72,7 @@ func (s *claudeRelaySession) Close() {
 	<-s.exited
 }
 
-func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, selected claudeRelaySelection, log *os.File, desktopSessionDir string) (_ *claudeRelaySession, resultErr error) {
+func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, model string, metadata modelMetadata, log *os.File, desktopSessionDir string) (_ *claudeRelaySession, resultErr error) {
 	scratch, node := r.scratch, r.node
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
@@ -186,7 +125,7 @@ func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key s
 			<-exited
 		}
 	}()
-	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": selected.entry.ID, "entry": selected.entry}
+	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": model, "metadata": metadata}
 	if desktopSessionDir != "" {
 		config["desktopSlot"] = claudeDesktopSlot
 		config["sessionDirectory"] = desktopSessionDir

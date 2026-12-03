@@ -15,11 +15,14 @@ var codexPrompt string
 var registrySnapshot []byte
 
 type modelMetadata struct {
-	DisplayName string   `json:"display_name"`
-	Context     int      `json:"context_window"`
-	Modalities  []string `json:"input_modalities"`
-	Responses   bool     `json:"responses_api"`
-	Tools       bool     `json:"function_calling"`
+	ClaudeBundledTranslation bool     `json:"claude_bundled_translation,omitempty"`
+	DisplayName              string   `json:"display_name"`
+	Context                  int      `json:"context_window"`
+	Modalities               []string `json:"input_modalities"`
+	Outputs                  []string `json:"output_modalities,omitempty"`
+	ClaudeAlias              string   `json:"claude_alias,omitempty"`
+	Responses                bool     `json:"responses_api"`
+	Tools                    bool     `json:"function_calling"`
 }
 
 var errAwaitingMetadata = errors.New("Awaiting model metadata")
