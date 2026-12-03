@@ -1,13 +1,13 @@
 # Universal main-model picker contract
 
-Codex CLI and Codex desktop share this launch interaction. New target integrations
-must provide their own validation and evidence; implementing Claude remains in
-[#30](https://github.com/kreuzhofer/tofa-launcher/issues/30) and
-[#31](https://github.com/kreuzhofer/tofa-launcher/issues/31).
+Codex CLI, Codex Desktop, Claude Code CLI and experimental Claude Desktop use
+the same launch interaction. `tofa models` compares the four launchers for
+each authorized project ID. `tofa models --target TARGET` shows the reason for
+each decision and the selected launch assumptions.
 
 1. Unconfigured interactive launches first run the existing API-key/project-ID
    login flow and authenticate the catalog. Interactive bare launches then select
-   a target client (Codex CLI or Codex desktop) through the same terminal UI.
+   a target client through the same terminal UI.
    Saved logins skip onboarding; their catalog discovery follows app selection.
    Explicit `launch TARGET` skips this step. Desktop is disabled outside macOS
    ARM64; detailed installation/version checks still run at launch. Noninteractive
@@ -23,11 +23,8 @@ must provide their own validation and evidence; implementing Claude remains in
 3. Show supported and experimental choices together, labelled for the exact
    target, route, main and Guardian. Availability, metadata and another target's
    qualification do not grant support. Entries lacking compatible metadata are
-   disabled with reasons. Desktop experimental choices are enabled and labelled
-   Experimental without extra confirmation. In Codex CLI, selecting an experimental entry requires a separate
-   confirmation: Y launches once; N/Enter returns to the list; Esc cancels.
-   `--allow-unverified` supplies this consent in advance. Explicit and scripted
-   experimental CLI `--model ID` launches still require that flag. An empty catalog
+   disabled with reasons. Selecting an eligible Experimental model in the picker
+   or with an explicit ID is sufficient to launch it. An empty catalog
    or catalog error never broadens the list or silently substitutes a role.
 4. Display the target and route. Up/Down selects ready models; Enter confirms.
    Filtering, paging, unavailable-model inspection and details use the shared UI.
@@ -38,12 +35,12 @@ must provide their own validation and evidence; implementing Claude remains in
    their ownership, credential, history, routing and approval-policy protections.
    Print the effective main, Guardian, route and support status. Selection does
    not save a preference or alter credentials. Desktop conversations retain their
-   recorded main/provider, as required by ADR 0001.
+   recorded main and provider until the user selects a different destination, as described in the Desktop conversation routing ADRs.
 
 Current desktop support records promote DeepSeek V4.1 Flash and GLM 5.3 mains
 with GLM 5.3 Flash Guardian on the pinned adapted macOS desktop configuration.
 See the [desktop comparison](evaluation/desktop-comparison-2026-09-29.md).
-Naming remains unsupported for both promoted desktop mains.
+Automatic naming uses its own Token Factory model, independently of these main and Guardian qualifications.
 The [CLI refresh](evaluation/cli-refresh-2026-10-02.md) separately promotes DeepSeek,
 GLM 5.3 and Kimi mains with GLM Flash Guardian on the adapted macOS ARM64 route.
 The [Windows continuation](evaluation/cli-windows-2026-10-05.md) also qualifies
@@ -51,7 +48,7 @@ DeepSeek and Kimi with GLM Flash Guardian on the adapted Windows ARM64 route.
 Other CLI platforms and combinations remain Experimental. Platform-restricted
 records cannot supply a Supported badge outside their verified platforms.
 
-The shared implementation is `mainModelChoices`, `pickTargetClient`, `pickMainModel`,
+The shared implementation is `resolveModelInventory`, `pickTargetClient`, `pickMainModel`,
 and the common terminal runner with `pickerView`.
 Callers supply an evidence target and a display name; they own target-specific
 startup and policy checks. No new target is supported merely by supplying a name.

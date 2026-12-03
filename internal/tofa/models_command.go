@@ -1,11 +1,15 @@
 package tofa
 
 import (
+	"context"
 	"errors"
 	"fmt"
+	"io"
+	"slices"
+	"strings"
 )
 
-func (a *App) listModels(s Store, args []string) error {
+func (a *App) listModels(ctx context.Context, s Store, args []string) error {
 	fs := flags("models")
 	target := fs.String("target", "", "")
 	project := fs.String("project-id", "", "")
@@ -24,14 +28,10 @@ func (a *App) listModels(s Store, args []string) error {
 	if fs.NArg() != 0 {
 		return errors.New("unexpected models argument")
 	}
-	route := "adapted"
-	switch *target {
-	case "codex", "codex-desktop", "":
-	case "claude", "claude-desktop":
-		route = "relay"
-	default:
+	if *target != "" && !slices.Contains(inventoryTargets, *target) {
 		return fmt.Errorf("unknown inventory target %q", *target)
 	}
+	route, defaultGuardian := defaultInventoryRoute(*target)
 	if *direct {
 		if *target != "codex" {
 			return errors.New("--direct requires --target codex")
@@ -41,8 +41,8 @@ func (a *App) listModels(s Store, args []string) error {
 	if guardian != "" && (route != "adapted" || *target == "") {
 		return errors.New("--guardian-model requires an adapted Codex target")
 	}
-	if route == "adapted" && guardian == "" {
-		guardian = defaultGuardianModel
+	if !*direct && guardian == "" {
+		guardian = defaultGuardian
 	}
 	c, key, err := s.Credentials()
 	if err != nil {
@@ -59,19 +59,50 @@ func (a *App) listModels(s Store, args []string) error {
 		return err
 	}
 	if *target != "" {
-		inventory, err := resolveModelInventory(models, *target, route, guardian)
+		inventory, err := resolveModelInventory(ctx, models, *target, route, guardian)
 		if err != nil {
 			return err
 		}
 		printTargetInventory(a.Out, inventory)
 		return nil
 	}
-	fmt.Fprintln(a.Out, "MODEL\tCODEX COMPATIBILITY")
-	for _, m := range models {
-		fmt.Fprintln(a.Out, m.ID+"\tunverified")
+	return printModelMatrix(ctx, a.Out, models)
+}
+
+var inventoryTargets = []string{"codex", "codex-desktop", "claude", "claude-desktop"}
+
+func defaultInventoryRoute(target string) (route, guardian string) {
+	if isClaudeTarget(target) {
+		return "relay", ""
+	}
+	return "adapted", defaultGuardianModel
+}
+
+func printModelMatrix(ctx context.Context, out io.Writer, models []Model) error {
+	// Each column resolves the same authorized project in catalog order.
+	columns := make([]modelInventory, 0, len(inventoryTargets))
+	for _, target := range inventoryTargets {
+		route, guardian := defaultInventoryRoute(target)
+		inventory, err := resolveModelInventory(ctx, models, target, route, guardian)
+		if err != nil {
+			return err
+		}
+		columns = append(columns, inventory)
+	}
+	var table strings.Builder
+	fmt.Fprintln(&table, "MODEL\t"+strings.Join(inventoryTargets, "\t"))
+	for i, model := range models {
+		table.WriteString(model.ID)
+		for _, inventory := range columns {
+			status, _ := inventoryStatus(inventory.choices[i])
+			table.WriteByte('\t')
+			table.WriteString(status)
+		}
+		table.WriteByte('\n')
 	}
 	if len(models) == 0 {
-		fmt.Fprintln(a.Out, "No models available for this project.")
+		fmt.Fprintln(&table, "No models available for this project.")
 	}
-	return nil
+	_, err := io.WriteString(out, table.String())
+	return err
 }

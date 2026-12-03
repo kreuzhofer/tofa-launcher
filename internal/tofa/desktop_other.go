@@ -7,6 +7,10 @@ import (
 	"errors"
 )
 
+func validateDesktopPlatform(context.Context) error {
+	return errors.New("codex-desktop requires macOS 26.6.2 or newer on arm64; use launch codex on other platforms")
+}
+
 func evaluationDesktopPreflight(context.Context, string) error {
 	return errors.New("Desktop evaluation requires macOS arm64")
 }

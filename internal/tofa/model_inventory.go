@@ -1,6 +1,7 @@
 package tofa
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"runtime"
@@ -16,13 +17,17 @@ type modelInventory struct {
 
 // Join the authorized project IDs to reviewed facts by exact ID. Main and
 // Guardian choices have independent decisions, even when they share an ID.
-func resolveModelInventory(models []Model, target, route, guardian string) (modelInventory, error) {
+func resolveModelInventory(ctx context.Context, models []Model, target, route, guardian string) (modelInventory, error) {
 	inventory := modelInventory{target: target, route: route, guardian: guardian, guardians: make(map[string]pickerChoice), namingUnavailable: desktopNamingUnavailable(models)}
 	registry, err := bundledModelRegistry()
 	if err != nil {
 		return inventory, err
 	}
 	inventory.registry = registry
+	platformReason := targetPlatformReason(ctx, target)
+	if err := ctx.Err(); err != nil {
+		return inventory, err
+	}
 	for _, model := range models {
 		var choice pickerChoice
 		if isClaudeTarget(target) {
@@ -39,6 +44,9 @@ func resolveModelInventory(models []Model, target, route, guardian string) (mode
 				choice.disabled = "Reviewed for automatic naming only in Codex"
 			}
 			inventory.guardians[model.ID] = choice
+		}
+		if choice.disabled == "" {
+			choice.disabled = platformReason
 		}
 		choice.status, err = selectionStatus(target, route, model.ID, guardian)
 		if err != nil {
@@ -89,6 +97,28 @@ func (inventory modelInventory) readyIDs() []string {
 	return ids
 }
 
+func targetPlatformReason(ctx context.Context, target string) string {
+	if target == "codex-desktop" {
+		if err := validateDesktopPlatform(ctx); err != nil {
+			return err.Error()
+		}
+	}
+	if isClaudeTarget(target) && (runtime.GOOS != "darwin" || runtime.GOARCH != "arm64") {
+		return "Experimental Claude launch requires macOS arm64"
+	}
+	return ""
+}
+
+func inventoryStatus(choice pickerChoice) (status, reason string) {
+	if choice.disabled != "" {
+		return "Unavailable", choice.disabled
+	}
+	if choice.status == "supported" {
+		return "Supported", "Verified for this launch combination"
+	}
+	return "Experimental", "Eligible for this target and route. This combination has experimental status."
+}
+
 func printTargetInventory(out io.Writer, inventory modelInventory) {
 	guardian := inventory.guardian
 	if inventory.route == "direct" {
@@ -100,12 +130,7 @@ func printTargetInventory(out io.Writer, inventory modelInventory) {
 	fmt.Fprintf(out, "Target: %s  Route: %s  Platform: %s/%s  Guardian: %s\n", inventory.target, inventory.route, runtime.GOOS, runtime.GOARCH, guardian)
 	fmt.Fprintln(out, "MODEL\tSTATUS\tREASON")
 	for _, choice := range inventory.choices {
-		status, reason := "Experimental", "Eligible; this combination has no reviewed support evidence"
-		if choice.disabled != "" {
-			status, reason = "Unavailable", choice.disabled
-		} else if choice.status == "supported" {
-			status, reason = "Supported", "Verified for this launch combination"
-		}
+		status, reason := inventoryStatus(choice)
 		fmt.Fprintf(out, "%s\t%s\t%s\n", choice.identity, status, reason)
 	}
 }

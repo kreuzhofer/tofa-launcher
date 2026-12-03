@@ -1,7 +1,6 @@
 package tofa
 
 import (
-	"runtime"
 	"slices"
 	"strings"
 )
@@ -23,9 +22,6 @@ func (registry modelRegistry) claudeChoice(model Model) pickerChoice {
 		if !ok || !slices.Contains(strings.Split(input, "+"), "text") || !slices.Contains(strings.Split(output, "+"), "text") {
 			choice.disabled = "Claude requires text input and text output"
 		}
-	}
-	if choice.disabled == "" && (runtime.GOOS != "darwin" || runtime.GOARCH != "arm64") {
-		choice.disabled = "Experimental Claude launch requires macOS arm64"
 	}
 	return choice
 }

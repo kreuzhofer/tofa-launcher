@@ -227,7 +227,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	if len(models) == 0 {
 		return errors.New("no models available in this project's catalog")
 	}
-	inventory, err := resolveModelInventory(models, "codex-desktop", "adapted", *guardian)
+	inventory, err := resolveModelInventory(ctx, models, "codex-desktop", "adapted", *guardian)
 	if err != nil {
 		return err
 	}
