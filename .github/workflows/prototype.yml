@@ -151,8 +151,9 @@ jobs:
           python scripts/windows_qualification_preflight_test.py -v
           python scripts/qualify_windows_test.py -v
   artifacts:
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+    runs-on: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'macos-latest' || 'ubuntu-latest' }}
+    environment: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'macos-signing' || 'ci' }}
+    timeout-minutes: 90
     outputs:
       version: ${{ steps.version.outputs.version }}
     steps:
@@ -167,6 +168,7 @@ jobs:
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Offline publication and workflow checks
         run: |
+          python3 scripts/macos_sign_test.py -v
           python3 scripts/release_test.py -v
           go test ./scripts
       - name: Build the candidate once
@@ -175,10 +177,21 @@ jobs:
         run: sh scripts/build.sh "$VERSION"
       - name: Verify complete versioned distributions
         run: python3 scripts/build_test.py
+      - name: Sign and notarize both macOS release binaries
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          TOFA_SIGNING_IDENTITY: ${{ secrets.TOFA_SIGNING_IDENTITY }}
+          P12_BASE64: ${{ secrets.P12_BASE64 }}
+          P12_PASSWORD: ${{ secrets.P12_PASSWORD }}
+          NOTARY_KEY_BASE64: ${{ secrets.NOTARY_KEY_BASE64 }}
+          NOTARY_KEY_ID: ${{ secrets.NOTARY_KEY_ID }}
+          NOTARY_ISSUER: ${{ secrets.NOTARY_ISSUER }}
+        run: bash scripts/macos_sign_runner.sh
       - uses: actions/upload-artifact@v4
         with:
           name: checked-candidate
-          path: dist/
+          path: ${{ github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && 'signed-dist/' || 'dist/' }}
           if-no-files-found: error
   publish:
     needs: [artifacts, native]

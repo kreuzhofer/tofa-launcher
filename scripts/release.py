@@ -99,7 +99,7 @@ All six binaries are cross-built. Native macOS ARM64, Linux amd64 and Windows am
 checks install and exercise the exact published candidates with synthetic state.
 This does not establish real-machine credential-vault or live Codex qualification,
 nor native execution on macOS amd64, Linux ARM64 or Windows ARM64. No inference
-credential is required by release CI. Signing/notarization is not provided.
+credential is required by release CI. Both macOS binaries carry a Developer ID signature and Apple notarization.
 
 `SHA256SUMS` covers every other asset. Retain the bundled licenses and notices.
 Changed release files require a new candidate tag; existing assets are not replaced.

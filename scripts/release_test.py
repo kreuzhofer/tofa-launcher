@@ -7,6 +7,10 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+import zipfile
+
+import macos_sign
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts/release.py"
@@ -164,6 +168,40 @@ elif args[:2] != ["release", "edit"]:
         result = self.command("version", GITHUB_REF="refs/heads/main")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(result.stdout.strip(), "v0.0.0-ci")
+
+    def test_signing_stages_only_notarized_bytes(self):
+        target = self.work / 'signed'
+        expected = {name for name in self.names if '_darwin_' in name}
+
+        def codesign(command, check):
+            self.assertTrue(check)
+            self.assertIn(command[-1].name, expected)
+            if '--sign' in command:
+                command[-1].write_bytes(b'signed ' + command[-1].read_bytes())
+            else:
+                self.assertIn('--verify', command)
+                self.assertTrue(command[command.index('-R') + 1].startswith('='))
+
+        def accepted(archive, _):
+            with zipfile.ZipFile(archive) as submission:
+                self.assertEqual(set(submission.namelist()), expected)
+                for name in expected:
+                    self.assertTrue(submission.read(name).startswith(b'signed '))
+
+        with patch.dict(os.environ, TOFA_SIGNING_IDENTITY='A' * 40), patch(
+                'macos_sign.subprocess.run', side_effect=codesign), patch(
+                'macos_sign.notarize', side_effect=ValueError('Invalid')) as notary:
+            with self.assertRaisesRegex(ValueError, 'Invalid'):
+                macos_sign.sign(self.version, self.dist, target)
+            self.assertFalse(target.exists())
+            notary.side_effect = accepted
+            macos_sign.sign(self.version, self.dist, target)
+        for name in self.names:
+            original = self.dist.joinpath(name).read_bytes()
+            self.assertEqual(target.joinpath(name).read_bytes(),
+                             b'signed ' + original if name in expected else original)
+        macos_sign.verify_bundle(self.dist, self.version)
+        macos_sign.verify_bundle(target, self.version)
 
     def stable_bundle(self):
         old = self.version

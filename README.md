@@ -216,8 +216,8 @@ exists; they are not evidence of the first real stable install.
 All six OS/CPU artifacts have cross-build evidence. Native lifecycle execution
 covers macOS ARM64, Linux amd64 and Windows amd64. Maintainer qualification with
 real credential vaults and live Codex is recorded separately; native CI is not
-real-machine acceptance. Apple signing/notarization and Windows publisher signing
-are deferred, so record any platform prompts or blocks during qualification.
+real-machine acceptance. Release tags require [macOS signing and notarization](docs/macos-signing.md).
+Windows publisher signing is deferred.
 
 ## Experimental Claude Desktop on macOS ARM64
 
