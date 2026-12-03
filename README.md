@@ -245,6 +245,24 @@ This experimental route uses your Token Factory project for inference. Anthropic
 
 For headless output, use `tofa launch claude --model MODEL_ID -- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 
+## Preview provider metadata for maintainers
+
+Save the public feed and run the preview with its UTC retrieval date. The command
+prints a JSON comparison against the bundled registry.
+
+```sh
+curl -fsS https://tokenfactory.nebius.com/api/public/models_info -o models_info.json
+python3 scripts/preview_model_registry.py models_info.json --date "$(date -u +%F)"
+```
+
+For a later replay, supply the original retrieval date and the same registry
+revision (or `--registry PATH`). The SHA-256 digest identifies the exact feed
+bytes. Review additions, removals, changed capabilities, conflicts and unresolved
+fields by exact flavor ID before editing the shipping registry. A null capability
+marks an absent declaration. The preview reads provider facts only and writes to
+stdout. Eligibility, disables, client aliases and dated evaluation evidence
+remain under maintainer control.
+
 ## Try the local build
 
 Developers need Go 1.26 or newer. Users of a compiled artifact need no Go, Python,
