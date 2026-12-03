@@ -326,7 +326,17 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 ./tofa auth logout
 ```
 
-In a terminal, run `tofa` and select **Codex CLI**, **Codex desktop** or **Claude Code CLI**. Each client then shows a model picker. Claude Code offers project models its bundled relay can translate for text and tool use. Tab shows unavailable models and their reasons. Fresh setup and its catalog authentication happen before app selection;
+Run `tofa models` to compare each authorized project ID across Codex CLI, Codex Desktop,
+Claude Code CLI and experimental Claude Desktop. Each cell reports Supported,
+Experimental or Unavailable. Use `--target codex`, `codex-desktop`, `claude` or
+`claude-desktop` for the reason and the route, platform and Guardian assumptions.
+Both views accept `--project-id ID`. The Codex columns use the adapted route and
+default Guardian. Use `tofa models --target codex --direct` for the native reviewer,
+or add `--guardian-model ID` to either adapted Codex target view.
+
+In a terminal, run `tofa` and select a launcher to open its model picker.
+Claude offers project models its bundled relay can translate for text and tool use.
+Tab shows unavailable models and their reasons. Fresh setup and its catalog authentication happen before app selection;
 with a saved login, catalog discovery happens after app selection;
 Escape/Ctrl-C cancels either stage. Desktop requires the [minimum compatible macOS ARM64 app and engine](docs/codex-desktop.md#compatibility).
 
@@ -479,15 +489,17 @@ Existing Codex
 skills, hooks and policy still apply. Web search is disabled for this unverified
 provider. `doctor` is local only and does not read a key or trigger inference.
 
-For the [five evaluation candidates](docs/evaluation/README.md#candidate-selection),
-a launch-scoped catalog supplies each model's provider-advertised context and
-input modalities, alongside the pinned Codex coding prompt. Optional Responses
-reasoning effort, summary and verbosity controls are omitted until their contracts
-are established. Catalog files are removed after launch; forced termination can
-leave a `tofa-model-catalog-*.json` file in the OS temporary directory. Unknown
-model IDs without bundled model-specific metadata fail explicitly. Both roles must appear in the current selected project's catalog.
-The bundled metadata remains the dated 2026-09-23 snapshot; availability is refreshed
-on every launch.
+Each Codex launch builds a temporary client catalog from the project’s authorized
+model IDs and TOFA’s reviewed registry. Each entry supplies the model’s context
+window and input modalities alongside the pinned Codex coding prompt. The launcher
+omits optional Responses reasoning effort, summary and verbosity controls until
+their contracts are established. Catalog files are removed after launch. Forced
+termination can leave a `tofa-model-catalog-*.json` file in the OS temporary directory.
+
+TOFA refreshes the project inventory for each launch. An unknown exact ID,
+including a newly introduced variant, appears as **Unavailable — Awaiting model
+metadata**. The dated evaluation records retain their original capabilities,
+prices and qualification evidence. [Evaluation candidates](docs/evaluation/README.md#candidate-selection)
 
 Adapted Codex CLI launches default to `zai-org/GLM-5.3-Flash` as Guardian, without a
 second prompt. Override it explicitly when needed:

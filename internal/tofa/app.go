@@ -43,8 +43,9 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa                                       Choose an app, then a main model
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
-  tofa models [--project-id ID]              List available models
-  tofa models --target codex|codex-desktop [--guardian-model ID]  Explain readiness
+  tofa models [--project-id ID]              Compare readiness across all four launchers
+  tofa models --target TARGET                Explain model readiness for one launcher
+  tofa models --target codex-desktop [--guardian-model ID]  Show the selected pairing
   tofa models --target codex --direct        Explain direct CLI readiness
   tofa launch claude [--model ID] [-- ARGS]
   tofa launch claude-desktop [--model ID]    Open Experimental Claude Desktop on macOS ARM64
@@ -173,7 +174,7 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		}
 		return a.login(s, args[2:])
 	case "models":
-		return a.listModels(s, args[1:])
+		return a.listModels(ctx, s, args[1:])
 	case "launch":
 		return a.launch(ctx, s, args[1:])
 	case "doctor":
@@ -323,7 +324,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 	if *direct {
 		route = "direct"
 	}
-	inventory, err := resolveModelInventory(models, "codex", route, *guardian)
+	inventory, err := resolveModelInventory(ctx, models, "codex", route, *guardian)
 	if err != nil {
 		return err
 	}

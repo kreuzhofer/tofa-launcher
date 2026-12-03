@@ -122,7 +122,7 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if err != nil {
 		return err
 	}
-	inventory, err := resolveModelInventory(models, "claude-desktop", "relay", "")
+	inventory, err := resolveModelInventory(ctx, models, "claude-desktop", "relay", "")
 	if err != nil {
 		return err
 	}

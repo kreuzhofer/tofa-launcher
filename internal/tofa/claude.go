@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -81,8 +80,8 @@ func claudeEnvironment(overrides map[string]string) []string {
 }
 
 func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		return errors.New("experimental Claude CLI requires macOS arm64")
+	if reason := targetPlatformReason(ctx, "claude"); reason != "" {
+		return errors.New(reason)
 	}
 	options := flags("launch claude")
 	model := options.String("model", "", "")
@@ -129,7 +128,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if endpoint == "" {
 		endpoint = Endpoint
 	}
-	inventory, err := resolveModelInventory(models, "claude", "relay", "")
+	inventory, err := resolveModelInventory(ctx, models, "claude", "relay", "")
 	if err != nil {
 		return err
 	}

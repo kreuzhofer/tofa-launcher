@@ -2,13 +2,17 @@ package tofa_test
 
 import (
 	"bytes"
+	"encoding/csv"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"runtime"
 	"strings"
 	"testing"
+
+	"golang.org/x/mod/semver"
 )
 
 type auditRow struct{ ID, Codex, Claude string }
@@ -19,11 +23,19 @@ func frozenModelAudit(t *testing.T) []auditRow {
 	if err != nil {
 		t.Fatal(err)
 	}
+	reader := csv.NewReader(bytes.NewReader(data))
+	reader.Comma = '\t'
+	reader.FieldsPerRecord = 3
+	records, err := reader.ReadAll()
+	if err != nil || len(records) == 0 {
+		t.Fatalf("invalid model audit: %v", err)
+	}
 	var rows []auditRow
-	for _, line := range strings.Split(strings.TrimSpace(string(data)), "\n")[1:] {
-		fields := strings.Split(line, "\t")
-		if len(fields) != 3 {
-			t.Fatalf("invalid audit row %q", line)
+	for _, fields := range records[1:] {
+		for _, status := range fields[1:] {
+			if status != "Ready" && status != "Unavailable" {
+				t.Fatalf("unknown audited status %q for %s", status, fields[0])
+			}
 		}
 		rows = append(rows, auditRow{fields[0], fields[1], fields[2]})
 	}
@@ -31,6 +43,18 @@ func frozenModelAudit(t *testing.T) []auditRow {
 		t.Fatalf("expected 25 audited IDs, got %d", len(rows))
 	}
 	return rows
+}
+
+func desktopPlatformAvailable(t *testing.T) bool {
+	t.Helper()
+	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
+		return false
+	}
+	version, err := exec.Command("/usr/bin/sw_vers", "-productVersion").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return semver.Compare("v"+strings.TrimSpace(string(version)), "v26.6.2") >= 0
 }
 
 func TestCodexDesktopTargetInventory(t *testing.T) {
@@ -56,11 +80,14 @@ func TestCodexDesktopTargetInventory(t *testing.T) {
 			t.Errorf("missing assumption %s", item)
 		}
 	}
+	desktopReady := desktopPlatformAvailable(t)
 	for _, r := range rows {
 		want := r.Codex
 		if want == "Ready" {
 			want = "Experimental"
-			if r.ID == "zai-org/GLM-5.3" && runtime.GOOS+"/"+runtime.GOARCH == "darwin/arm64" {
+			if !desktopReady {
+				want = "Unavailable"
+			} else if r.ID == "zai-org/GLM-5.3" {
 				want = "Supported"
 			}
 		}

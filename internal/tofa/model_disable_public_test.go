@@ -20,6 +20,13 @@ func TestModelDisableOverridesVerifiedLaunch(t *testing.T) {
 	const id = "zai-org/GLM-5.3"
 	const reason = "Pending provider repair"
 	tofa.SetTestModelDisables(t, `[{"id":"zai-org/GLM-5.3","reason":"Pending provider repair"}]`)
+	if err := app.Run([]string{"models"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), id+strings.Repeat("\tUnavailable", 4)) {
+		t.Fatalf("matrix did not apply global disable: %s", out)
+	}
+	app.RunClient = func([]string, []string) error { t.Fatal("disabled model launched"); return nil }
 	for _, target := range []string{"codex", "codex-desktop", "claude", "claude-desktop"} {
 		out.Reset()
 		if err := app.Run([]string{"models", "--target", target}); err != nil {
