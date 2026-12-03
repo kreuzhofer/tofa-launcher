@@ -319,7 +319,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	if err != nil {
 		return err
 	}
-	adapter, err := a.startAdapter(ctx, c.ProjectID, key, *model, *guardian)
+	adapter, err := a.startAdapter(ctx, c.ProjectID, key, *model, inventory)
 	if err != nil {
 		return err
 	}

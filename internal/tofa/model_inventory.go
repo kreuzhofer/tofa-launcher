@@ -83,7 +83,14 @@ func (inventory modelInventory) readyIDs() []string {
 }
 
 func printTargetInventory(out io.Writer, inventory modelInventory) {
-	fmt.Fprintf(out, "Target: %s  Route: %s  Platform: %s/%s  Guardian: %s\n", inventory.target, inventory.route, runtime.GOOS, runtime.GOARCH, inventory.guardian)
+	guardian := inventory.guardian
+	if inventory.route == "direct" {
+		guardian = "native reviewer selection"
+	}
+	if inventory.route == "relay" {
+		guardian = "not applicable"
+	}
+	fmt.Fprintf(out, "Target: %s  Route: %s  Platform: %s/%s  Guardian: %s\n", inventory.target, inventory.route, runtime.GOOS, runtime.GOARCH, guardian)
 	fmt.Fprintln(out, "MODEL\tSTATUS\tREASON")
 	for _, choice := range inventory.choices {
 		status, reason := "Experimental", "Eligible; this combination has no reviewed support evidence"

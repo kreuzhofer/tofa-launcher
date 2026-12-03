@@ -660,6 +660,28 @@ else:
         self.finish(1)
         self.assertFalse(self.marker.exists())
 
+    def test_frozen_codex_picker_membership_on_both_routes(self):
+        audit = ROOT / 'internal/tofa/testdata/model-audit-2026-12-03.tsv'
+        rows = [line.split('\t') for line in audit.read_text().splitlines()[1:]]
+        self.models = [identity for identity, _, _ in rows]
+        for flags in ([], ['--direct']):
+            self.start(['launch', 'codex', *flags])
+            self.read_until('[ Ready 6 ]   Unavailable 19')
+            for view in ('Ready', 'Unavailable'):
+                if view == 'Unavailable':
+                    os.write(self.master, b'\t')
+                    self.read_until('[ Unavailable 19 ]')
+                for identity, state, _ in rows:
+                    if state == view:
+                        # Each redraw starts at the top and paints the complete screen.
+                        self.output = b''
+                        os.write(self.master, b'\x15' + identity.encode())
+                        self.wait_for_screen(lambda lines: any(x.strip() == 'Filter: ' + identity for x in lines)
+                                             and any(x.strip() == identity for x in lines))
+            os.write(self.master, b'\x03')
+            self.finish(1)
+            self.assertFalse(self.marker.exists())
+
     def test_all_blocked_rows_explain_reasons_without_prompt(self):
         self.models = ['outside/shortlist']
         self.start(['launch', 'codex', '--direct', '--allow-unverified'])

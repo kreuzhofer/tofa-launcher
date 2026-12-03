@@ -89,7 +89,12 @@ func adapterRequest(t *testing.T, endpoint, token, body string) *http.Response {
 
 func runAdapted(t *testing.T, app *tofa.App) {
 	t.Helper()
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "zai-org/GLM-5.3-Flash")
+}
+
+func runAdaptedSelection(t *testing.T, app *tofa.App, main, guardian string) {
+	t.Helper()
+	if err := app.Run([]string{"launch", "codex", "--model", main, "--guardian-model", guardian}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -116,8 +121,8 @@ func TestAdaptedLaunchRepairsAssistantHistory(t *testing.T) {
 		io.WriteString(writer, `{"output":[]}`)
 	}, func(endpoint, token string) error {
 		for _, body := range []string{
-			`{"model":"fixture-model","input":[]}`,
-			`{"model":"fixture-model","input":[{"type":"message","role":"assistant","id":"msg_1","content":[{"type":"output_text","text":"first reply"}]}]}`,
+			`{"model":"moonshotai/Kimi-K3","input":[]}`,
+			`{"model":"moonshotai/Kimi-K3","input":[{"type":"message","role":"assistant","id":"msg_1","content":[{"type":"output_text","text":"first reply"}]}]}`,
 		} {
 			response := adapterRequest(t, endpoint, token, body)
 			if response.StatusCode != http.StatusOK {
@@ -136,7 +141,7 @@ func TestAdaptedLaunchRepairsAssistantHistory(t *testing.T) {
 func TestAdaptedLaunchRepairsMissingAssistantMessageID(t *testing.T) {
 	// The installed 0.159.2 desktop sent this assistant-message shape on
 	// continuation; Token Factory returned 422 at body.input.4.id.
-	body := `{"model":"fixture-model","input":[{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"previous reply","annotations":[]}]}]}`
+	body := `{"model":"moonshotai/Kimi-K3","input":[{"type":"message","role":"assistant","status":"completed","content":[{"type":"output_text","text":"previous reply","annotations":[]}]}]}`
 	app, _ := adapterFixture(t, func(writer http.ResponseWriter, request *http.Request) {
 		var payload struct {
 			Input []struct {
@@ -164,7 +169,7 @@ func TestAdaptedLaunchRepairsMissingAssistantMessageID(t *testing.T) {
 }
 
 func TestAdapterPreservesExistingAndUnrelatedFields(t *testing.T) {
-	body := `{"model":"fixture-model","future":9007199254740993,"input":[{"type":"message","role":"assistant","id":"msg_existing","status":"incomplete","content":[{"type":"output_text","text":"existing","annotations":[{"type":"custom","value":7}]},{"type":"output_text","text":"missing"}],"extra":{"status":null}},{"type":"message","role":"user","content":[{"type":"input_text","text":"follow up"}]},{"type":"function_call","name":"shell","arguments":"{}","call_id":"call_1"},{"type":"function_call_output","call_id":"call_1","output":"done"},{"type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","id":null,"status":null,"content":[{"type":"output_text","annotations":null,"text":"explicit null"}]}]}`
+	body := `{"model":"moonshotai/Kimi-K3","future":9007199254740993,"input":[{"type":"message","role":"assistant","id":"msg_existing","status":"incomplete","content":[{"type":"output_text","text":"existing","annotations":[{"type":"custom","value":7}]},{"type":"output_text","text":"missing"}],"extra":{"status":null}},{"type":"message","role":"user","content":[{"type":"input_text","text":"follow up"}]},{"type":"function_call","name":"shell","arguments":"{}","call_id":"call_1"},{"type":"function_call_output","call_id":"call_1","output":"done"},{"type":"reasoning","encrypted_content":"opaque"},{"type":"message","role":"assistant","id":null,"status":null,"content":[{"type":"output_text","annotations":null,"text":"explicit null"}]}]}`
 	want := strings.Replace(body, `"text":"missing"`, `"text":"missing","annotations":[]`, 1)
 	app, _ := adapterFixture(t, func(writer http.ResponseWriter, request *http.Request) {
 		got, err := io.ReadAll(request.Body)
@@ -199,7 +204,7 @@ func TestAdaptedLaunchRepairsMissingReasoningID(t *testing.T) {
 	// Native Codex 0.160.1 omits the ID on replay. Token Factory rejects
 	// this item with ResponseReasoningItem.id: Field required (HTTP 422).
 	item := `{"type":"reasoning","summary":[],"content":[{"type":"reasoning_text","text":"fixture reasoning"}],"encrypted_content":"opaque","future":9007199254740993}`
-	body := `{"model":"fixture-model","input":[` + item + `,` + item + `,{"type":"reasoning","id":"rs_existing","summary":[]},{"type":"reasoning","id":null,"summary":[]}]}`
+	body := `{"model":"moonshotai/Kimi-K3","input":[` + item + `,` + item + `,{"type":"reasoning","id":"rs_existing","summary":[]},{"type":"reasoning","id":null,"summary":[]}]}`
 	var originalIDs []string
 	app, _ := adapterFixture(t, func(writer http.ResponseWriter, request *http.Request) {
 		var payload struct {
@@ -247,7 +252,7 @@ func TestAdaptedLaunchRepairsMissingReasoningID(t *testing.T) {
 
 func TestAdaptedHistoryIDsSurviveRetriesAndAdditionalTurns(t *testing.T) {
 	message := `{"type":"message","role":"assistant","content":[{"type":"output_text","text":"same reply"}]}`
-	body := `{"model":"fixture-model","input":[` + message + `,` + message + `]}`
+	body := `{"model":"moonshotai/Kimi-K3","input":[` + message + `,` + message + `]}`
 	var firstIDs []string
 	requests := 0
 	app, _ := adapterFixture(t, func(writer http.ResponseWriter, request *http.Request) {
@@ -369,7 +374,7 @@ func TestAdapterStreamsAndCancelsUpstream(t *testing.T) {
 	}, func(endpoint, token string) error {
 		ctx, cancel := context.WithCancel(context.Background())
 		defer cancel()
-		request, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/responses", strings.NewReader(`{"input":[]}`))
+		request, _ := http.NewRequestWithContext(ctx, "POST", endpoint+"/responses", strings.NewReader(`{"model":"moonshotai/Kimi-K3","input":[]}`))
 		request.Header.Set("Authorization", "Bearer "+token)
 		client := &http.Client{Timeout: 3 * time.Second}
 		response, err := client.Do(request)
@@ -406,7 +411,7 @@ func TestLaunchCancellationStopsActiveUpstream(t *testing.T) {
 		<-request.Context().Done()
 		close(cancelled)
 	}, func(endpoint, token string) error {
-		response := adapterRequest(t, endpoint, token, `{"input":[]}`)
+		response := adapterRequest(t, endpoint, token, `{"model":"moonshotai/Kimi-K3","input":[]}`)
 		defer response.Body.Close()
 		cancel()
 		select {
@@ -441,7 +446,7 @@ func TestAdapterReportsUnexpectedListenerExitAndCancelsStream(t *testing.T) {
 		<-request.Context().Done()
 		close(cancelled)
 	}, func(endpoint, token string) error {
-		response := adapterRequest(t, endpoint, token, `{}`)
+		response := adapterRequest(t, endpoint, token, `{"model":"moonshotai/Kimi-K3"}`)
 		defer response.Body.Close()
 		listener.Close()
 		select {
@@ -479,7 +484,7 @@ func TestAdapterDoesNotRetryOrFollowRedirects(t *testing.T) {
 				writer.WriteHeader(status)
 				io.WriteString(writer, `{"error":"fixture rejection"}`)
 			}, func(endpoint, token string) error {
-				request, _ := http.NewRequest("POST", endpoint+"/responses", strings.NewReader(`{}`))
+				request, _ := http.NewRequest("POST", endpoint+"/responses", strings.NewReader(`{"model":"moonshotai/Kimi-K3"}`))
 				request.Header.Set("Authorization", "Bearer "+token)
 				request.Header.Set("Cookie", "untrusted")
 				request.Header.Set("Idempotency-Key", "must-not-trigger-retry")
@@ -535,12 +540,12 @@ func TestSimultaneousLaunchesUseIsolatedEndpointsAndTokens(t *testing.T) {
 		t.Fatal("launches shared an endpoint or credential")
 	}
 	for index, entry := range active {
-		wrong := adapterRequest(t, entry.endpoint, active[1-index].token, `{}`)
+		wrong := adapterRequest(t, entry.endpoint, active[1-index].token, `{"model":"moonshotai/Kimi-K3"}`)
 		if wrong.StatusCode != 401 {
 			t.Error("other launch token was accepted")
 		}
 		wrong.Body.Close()
-		right := adapterRequest(t, entry.endpoint, entry.token, `{}`)
+		right := adapterRequest(t, entry.endpoint, entry.token, `{"model":"moonshotai/Kimi-K3"}`)
 		if right.StatusCode != 200 {
 			t.Error("own launch token was rejected")
 		}

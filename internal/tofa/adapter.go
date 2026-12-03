@@ -37,7 +37,9 @@ type requestAdapter struct {
 	desktop        atomic.Pointer[desktopRoute]
 }
 
-func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, guardian string) (*requestAdapter, error) {
+func (a *App) startAdapter(ctx context.Context, project, key, selectedModel string, inventory modelInventory) (*requestAdapter, error) {
+	guardian := inventory.guardian
+	desktop := inventory.target == "codex-desktop"
 	endpoint := a.Endpoint
 	if endpoint == "" {
 		endpoint = Endpoint
@@ -67,7 +69,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 	}
 	var noticeMu sync.Mutex
 	notice := func(message string) {
-		if selectedModel != "" {
+		if desktop {
 			noticeMu.Lock()
 			defer noticeMu.Unlock()
 			fmt.Fprintln(a.Out, "Desktop request failed:", message)
@@ -213,6 +215,12 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 				}
 				return
 			}
+			if !desktop {
+				if err := inventory.admitCLIRequest(body, selectedModel); err != nil {
+					http.Error(writer, "request adapter: "+err.Error(), http.StatusBadRequest)
+					return
+				}
+			}
 			native, routeErr := origins.route(body, adapter.desktop.Load(), request.Header.Get("X-TOFA-Launch") != "")
 			if routeErr == nil && request.Header.Get("X-TOFA-Launch") != "" {
 				var finish func()
@@ -235,7 +243,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 				return
 			}
 			titleRouted := false
-			if selectedModel != "" {
+			if desktop {
 				body, titleRouted, err = routeDesktopTitle(body)
 				if err != nil {
 					notice(err.Error())
@@ -254,7 +262,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 					}
 				}
 			}
-			if selectedModel != "" {
+			if desktop {
 				var payload struct {
 					Model          string          `json:"model"`
 					ClientMetadata json.RawMessage `json:"client_metadata"`
@@ -378,7 +386,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 		}),
 	}
 	fmt.Fprintln(a.Out, "Route: per-launch Responses request adapter (assistant-history repair).")
-	if selectedModel != "" {
+	if desktop {
 		fmt.Fprintf(a.Out, "Naming: %s (automatic desktop titles; independent of main and Guardian; no fallback).\n", desktopNamingModel)
 		fmt.Fprintln(a.Out, "Automatic-title context, including native GPT context, is sent to Token Factory during this launch.")
 		fmt.Fprintln(a.Out, "Automatic title routing: recognized gpt-5.6-luna/gpt-6-luna thread_title requests use the naming model; tool-free; provider-default reasoning; native title schema retained. Native reasoning inclusion and cache hints are omitted. Other auxiliary requests remain unsupported.")
