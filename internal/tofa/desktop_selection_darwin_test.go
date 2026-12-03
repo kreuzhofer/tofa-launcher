@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -408,5 +409,83 @@ func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
 	accepted.Body.Close()
 	if accepted.StatusCode != 200 || calls.Load() != 1 {
 		t.Fatalf("main dispatch %d; calls=%d", accepted.StatusCode, calls.Load())
+	}
+}
+
+func TestDisabledTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
+	tofa.SetTestModelDisables(t, `[{"id":"moonshotai/Kimi-K3","role":"main","reason":"Pending service repair"},{"id":"gpt-6-astra","reason":"Token Factory entry paused"}]`)
+	bundle, capture := desktopFixture(t, "ignore")
+	catalog := `{"models":[{"slug":"moonshotai/Kimi-K3","display_name":"Native Kimi"},{"slug":"gpt-6-astra","display_name":"Astra"}]}`
+	if err := os.WriteFile(filepath.Join(bundle, "Contents/Resources/native-catalog.json"), []byte(catalog), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var nativeCalls, tfCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { nativeCalls.Add(1) }))
+	defer server.Close()
+	app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { tfCalls.Add(1) }, nil)
+	nativeURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.HTTP.Transport = nativeFixtureTransport{nativeURL, http.DefaultTransport}
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	defer stop()
+	nativeDescriptors, err := os.ReadFile(child.CatalogPath)
+	if err != nil || !strings.Contains(string(nativeDescriptors), "Native Kimi (ChatGPT)") {
+		t.Fatal("native descriptor was lost", err)
+	}
+	token := desktopInferenceToken(t, child)
+	for _, tc := range []struct {
+		id     string
+		mixed  bool
+		status int
+	}{
+		{"moonshotai/Kimi-K3", true, 400}, {"moonshotai/Kimi-K3", false, 400}, {"gpt-6-astra", true, 200},
+	} {
+		request, err := http.NewRequest("POST", child.Env["TOFA_DESKTOP_CONTEXT"]+"/responses", strings.NewReader(`{"model":"`+tc.id+`","stream":true,"input":[]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.mixed {
+			request.Header.Set("X-TOFA-Launch", token)
+			request.Header.Set("Authorization", "Bearer synthetic-native")
+		} else {
+			request.Header.Set("Authorization", "Bearer "+token)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != tc.status || tc.status == 400 && (!strings.Contains(string(raw), "Pending service repair") || !strings.Contains(string(raw), "moonshotai/Kimi-K3") || nativeCalls.Load() != 0 || tfCalls.Load() != 0) {
+			t.Errorf("model %s mixed=%t response %d %s; native=%d tf=%d", tc.id, tc.mixed, response.StatusCode, raw, nativeCalls.Load(), tfCalls.Load())
+		}
+	}
+	if nativeCalls.Load() != 1 || tfCalls.Load() != 0 {
+		t.Errorf("unexpected dispatch native=%d tf=%d", nativeCalls.Load(), tfCalls.Load())
+	}
+}
+
+func TestDesktopNamingRequiresCurrentReviewedRoleAndCapabilities(t *testing.T) {
+	for field, value := range map[string]any{"": nil, "codex_naming": false, "function_calling": false, "output_modalities": []string{"image"}} {
+		t.Run("revoked "+field, func(t *testing.T) {
+			tofa.SetTestNamingMetadata(t, field, value)
+			bundle, capture := desktopFixture(t, "ignore")
+			var calls atomic.Int32
+			app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }, nil)
+			child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+			defer stop()
+			raw, err := os.ReadFile("testdata/desktop-luna6-title-request.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := adapterRequest(t, child.Env["TOFA_DESKTOP_CONTEXT"], desktopInferenceToken(t, child), string(raw))
+			body, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			if response.StatusCode != 400 || !strings.Contains(string(body), "naming model nvidia/Nemotron-3_5-Lightning") || calls.Load() != 0 {
+				t.Errorf("naming dispatched %d times, status %d: %s", calls.Load(), response.StatusCode, body)
+			}
+		})
 	}
 }

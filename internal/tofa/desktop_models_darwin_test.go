@@ -55,7 +55,7 @@ func TestDesktopCatalogOffersAllEligibleModelsRegardlessOfDefault(t *testing.T) 
 				}
 			}
 			stop()
-			if entries["fixture-model"] != nil || !strings.Contains(output.String(), "5 Ready, 2 Unavailable") {
+			if entries["fixture-model"] != nil || !strings.Contains(output.String(), "6 Ready, 1 Unavailable") {
 				t.Fatal("incompatible catalog entry must be explained without fabricated metadata")
 			}
 		})

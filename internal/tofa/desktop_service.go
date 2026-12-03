@@ -106,14 +106,20 @@ func nativeMainRequest(body []byte, route *desktopRoute) (bool, error) {
 		return false, nil
 	}
 	service, exists := route.services[model]
-	if !exists {
-		// A Guardian can be disabled for ordinary chat while remaining the
-		// configured reviewer for this launch.
-		if model == route.inventory.guardian {
-			if _, _, _, review := approvalReviewFormat(payload); review {
-				return false, nil
-			}
+	// Main-only disables leave the configured Token Factory review role intact.
+	if model == route.inventory.guardian {
+		if _, _, _, review := approvalReviewFormat(payload); review {
+			return false, nil
 		}
+	}
+	// Routed histories carry only the selected slug. A newly discovered native
+	// descriptor cannot establish the previous destination of a saved TF turn.
+	if _, knownTF := route.inventory.registry.Models[model]; service == nativeInferenceService && knownTF {
+		if reason := route.inventory.registry.disableReason(model, route.inventory.target, route.inventory.route, "main"); reason != "" {
+			return false, fmt.Errorf("selected model %s is unavailable in this routed conversation: %s. The same ID is also in the native catalog. Explicitly select a different model to continue", model, reason)
+		}
+	}
+	if !exists {
 		_, err := route.inventory.require("main", model)
 		if err != nil {
 			return false, fmt.Errorf("selected model is unavailable in this launch catalog: %w; explicitly select an available model or relaunch to refresh the catalog", err)

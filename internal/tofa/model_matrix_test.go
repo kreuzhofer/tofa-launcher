@@ -2,6 +2,7 @@ package tofa_test
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -94,5 +95,18 @@ func TestModelMatrixSurfacesFailedProjectLookup(t *testing.T) {
 	app.Endpoint = server.URL
 	if err := app.Run([]string{"models"}); err == nil || !strings.Contains(err.Error(), "HTTP 503") || out.Len() != 0 {
 		t.Fatalf("expected lookup error before matrix: err=%v, output=%s", err, out)
+	}
+}
+
+type failedInventoryWriter struct{ err error }
+
+func (writer failedInventoryWriter) Write([]byte) (int, error) { return 0, writer.err }
+
+func TestTargetInventoryReturnsWriteError(t *testing.T) {
+	app, _ := adapterFixture(t, nil, nil)
+	fail := errors.New("output closed")
+	app.Out = failedInventoryWriter{fail}
+	if err := app.Run([]string{"models", "--target", "codex"}); !errors.Is(err, fail) {
+		t.Fatalf("expected output error, got %v", err)
 	}
 }

@@ -22,11 +22,13 @@ def flavor_facts(flavor):
     context = flavor.get("max_model_len")
     name = flavor.get("model_name")
     input_types = {"text2text": ("text",), "image2text": ("text", "image")}
+    output_types = {"text2text": ["text"], "image2text": ["text"], "embedding": ["embedding"]}
     modalities = [kind for kind in input_types.get(flavor.get("model_type"), ()) if kind in uses]
     return {
         "display_name": name if isinstance(name, str) and name.strip() else None,
         "context_window": context if type(context) is int and context > 0 else None,
         "input_modalities": modalities or None,
+        "output_modalities": output_types.get(flavor.get("model_type")),
         "responses_api": True if "responses_api" in uses else None,
         "function_calling": True if "function_calling" in uses else None,
     }

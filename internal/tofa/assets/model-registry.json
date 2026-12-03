@@ -154,6 +154,7 @@
       "responses_api": true
     },
     "nvidia/Nemotron-3_5-Lightning": {
+      "codex_naming": true,
       "display_name": "Nemotron 3.5 Lightning",
       "context_window": 1048576,
       "input_modalities": [

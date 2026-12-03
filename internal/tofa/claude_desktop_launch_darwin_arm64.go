@@ -178,7 +178,7 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 		return err
 	}
 	defer relay.Close()
-	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, *model, inventory.registry.Models[*model], log, profile.dir)
+	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, *model, inventory, log, profile.dir)
 	if err != nil {
 		return err
 	}

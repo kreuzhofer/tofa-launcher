@@ -72,7 +72,7 @@ func (s *claudeRelaySession) Close() {
 	<-s.exited
 }
 
-func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, model string, metadata modelMetadata, log *os.File, desktopSessionDir string) (_ *claudeRelaySession, resultErr error) {
+func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key string, model string, inventory modelInventory, log *os.File, desktopSessionDir string) (_ *claudeRelaySession, resultErr error) {
 	scratch, node := r.scratch, r.node
 	var secret [32]byte
 	if _, err := rand.Read(secret[:]); err != nil {
@@ -125,8 +125,15 @@ func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key s
 			<-exited
 		}
 	}()
-	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": model, "metadata": metadata}
+	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": model, "metadata": inventory.registry.Models[model]}
 	if desktopSessionDir != "" {
+		disabled := make(map[string]string)
+		for _, rule := range inventory.registry.Disables {
+			if reason := inventory.registry.disableReason(rule.ID, inventory.target, inventory.route, "main"); reason != "" {
+				disabled[rule.ID] = reason
+			}
+		}
+		config["disabledMains"] = disabled
 		config["desktopSlot"] = claudeDesktopSlot
 		config["sessionDirectory"] = desktopSessionDir
 	}

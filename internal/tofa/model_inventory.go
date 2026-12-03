@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"runtime"
+	"strings"
 )
 
 type modelInventory struct {
@@ -18,13 +19,14 @@ type modelInventory struct {
 // Join the authorized project IDs to reviewed facts by exact ID. Main and
 // Guardian choices have independent decisions, even when they share an ID.
 func resolveModelInventory(ctx context.Context, models []Model, target, route, guardian string) (modelInventory, error) {
-	inventory := modelInventory{target: target, route: route, guardian: guardian, guardians: make(map[string]pickerChoice), namingUnavailable: desktopNamingUnavailable(models)}
+	inventory := modelInventory{target: target, route: route, guardian: guardian, guardians: make(map[string]pickerChoice)}
 	registry, err := bundledModelRegistry()
 	if err != nil {
 		return inventory, err
 	}
 	inventory.registry = registry
 	if target == "codex-desktop" {
+		inventory.namingUnavailable = registry.desktopNamingUnavailable(models)
 		if reason := registry.disableReason(desktopNamingModel, target, route, "naming"); reason != "" {
 			inventory.namingUnavailable = fmt.Sprintf("naming model %s: %s", desktopNamingModel, reason)
 		}
@@ -131,7 +133,8 @@ func inventoryStatus(choice pickerChoice) (status, reason string) {
 	return "Experimental", "Eligible for this target and route. This combination has experimental status."
 }
 
-func printTargetInventory(out io.Writer, inventory modelInventory) {
+func printTargetInventory(out io.Writer, inventory modelInventory) error {
+	var table strings.Builder
 	guardian := inventory.guardian
 	if inventory.route == "direct" {
 		guardian = "native reviewer selection"
@@ -139,10 +142,12 @@ func printTargetInventory(out io.Writer, inventory modelInventory) {
 	if inventory.route == "relay" {
 		guardian = "not applicable"
 	}
-	fmt.Fprintf(out, "Target: %s  Route: %s  Platform: %s/%s  Guardian: %s\n", inventory.target, inventory.route, runtime.GOOS, runtime.GOARCH, guardian)
-	fmt.Fprintln(out, "MODEL\tSTATUS\tREASON")
+	fmt.Fprintf(&table, "Target: %s  Route: %s  Platform: %s/%s  Guardian: %s\n", inventory.target, inventory.route, runtime.GOOS, runtime.GOARCH, guardian)
+	fmt.Fprintln(&table, "MODEL\tSTATUS\tREASON")
 	for _, choice := range inventory.choices {
 		status, reason := inventoryStatus(choice)
-		fmt.Fprintf(out, "%s\t%s\t%s\n", choice.identity, status, reason)
+		fmt.Fprintf(&table, "%s\t%s\t%s\n", choice.identity, status, reason)
 	}
+	_, err := io.WriteString(out, table.String())
+	return err
 }

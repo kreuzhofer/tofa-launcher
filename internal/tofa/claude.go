@@ -161,7 +161,7 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return err
 	}
 	defer relay.Close()
-	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, *model, metadata, logFile, "")
+	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, *model, inventory, logFile, "")
 	if err != nil {
 		return err
 	}

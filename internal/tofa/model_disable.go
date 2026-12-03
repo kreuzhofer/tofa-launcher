@@ -1,7 +1,6 @@
 package tofa
 
 import (
-	"bytes"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -19,10 +18,18 @@ type modelDisable struct {
 
 func (rule *modelDisable) UnmarshalJSON(data []byte) error {
 	// A misspelt scope could otherwise turn a narrow disable into a global one.
-	type plain modelDisable
-	decoder := json.NewDecoder(bytes.NewReader(data))
-	decoder.DisallowUnknownFields()
-	return decoder.Decode((*plain)(rule))
+	fields, err := routingObject(data)
+	if err != nil {
+		return err
+	}
+	targets := map[string]*string{"id": &rule.ID, "reason": &rule.Reason, "role": &rule.Role, "route": &rule.Route, "target": &rule.Target}
+	for name, raw := range fields {
+		dest, ok := targets[name]
+		if !ok || string(raw) == "null" || json.Unmarshal(raw, dest) != nil {
+			return fmt.Errorf("invalid model disable field %q", name)
+		}
+	}
+	return nil
 }
 
 func (rule modelDisable) validate() error {

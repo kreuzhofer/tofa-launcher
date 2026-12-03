@@ -40,7 +40,7 @@ const lines = readline.createInterface({input: process.stdin});
 lines.once('close', () => process.exit(0));
 lines.once('line', start);
 function start(line) {
-  const {endpoint, project, key, token, model, metadata, desktopSlot, sessionDirectory} = JSON.parse(line);
+  const {endpoint, project, key, token, model, metadata, desktopSlot, sessionDirectory, disabledMains = {}} = JSON.parse(line);
   const alias = metadata.claude_alias;
   const definition = translationFor(model, metadata);
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
@@ -68,7 +68,7 @@ function start(line) {
     }
     return result;
   };
-  const bindings = desktopSlot ? desktopBindings(sessionDirectory) : null;
+  const bindings = desktopSlot ? desktopBindings(sessionDirectory,model) : null;
   let active = false;
   const expected = Buffer.from('Bearer ' + token);
   const options = {apiKey:token, baseUrl:endpoint, modelId:desktopSlot ?? alias, targetModelId:model,
@@ -112,6 +112,12 @@ function start(line) {
         const reason = bindings.rejection(body,session);
         if (reason) {
           record({event:'binding_rejected', request:id, reason, ...desktopRequestShape(body,req.headers,session)});
+          if (reason === 'previous_launch' || reason === 'unbound_transcript') {
+            const previous = bindings.previousModel(session);
+            if (previous && Object.hasOwn(disabledMains,previous)) {
+              return reject(409,`The saved model ${previous} is unavailable: ${disabledMains[previous]}. Start a new conversation with the selected model.`);
+            }
+          }
           return reject(409,'Cannot verify the original model for this conversation. Start a new conversation.');
         }
         requestClass = desktopRequestClass(body, session);

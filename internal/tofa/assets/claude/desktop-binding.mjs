@@ -2,7 +2,7 @@
 // fingerprints in memory. An unavailable or unrecognised history fails closed.
 import {createHash,createHmac,randomBytes} from 'node:crypto';
 
-import {closeSync,fsyncSync,openSync} from 'node:fs';
+import {closeSync,constants,fstatSync,fsyncSync,openSync,readSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 function canonical(_key, value) {
@@ -74,21 +74,23 @@ function conversationMessages(messages, session) {
     ? messages.slice(0,-1) : messages;
 }
 
-export function desktopBindings(sessionDirectory) {
+export function desktopBindings(sessionDirectory, model) {
   // A marker must survive a lost first answer and a launcher crash. Only this
   // relay remembers which markers it created; older sessions fail closed.
   const activeSessions = new Set();
+  function markerPath(session) {
+    return join(sessionDirectory,'session-' + createHash('sha256').update(session).digest('hex'));
+  }
   function claim(session) {
     if (activeSessions.has(session)) return null;
-    const name = 'session-' + createHash('sha256').update(session).digest('hex');
     let marker;
     try {
-      marker = openSync(join(sessionDirectory,name),'wx',0o600);
+      marker = openSync(markerPath(session),'wx',0o600);
     } catch (error) {
       if (error.code === 'EEXIST') return 'previous_launch';
       throw error;
     }
-    try { fsyncSync(marker); } finally { closeSync(marker); }
+    try { writeFileSync(marker,model); fsyncSync(marker); } finally { closeSync(marker); }
     const directory = openSync(sessionDirectory,'r');
     try { fsyncSync(directory); } finally { closeSync(directory); }
     activeSessions.add(session);
@@ -99,6 +101,23 @@ export function desktopBindings(sessionDirectory) {
   const digest = (messages, session) => createHmac('sha256', secret)
     .update(JSON.stringify([session,messages.map(normalized)],canonical)).digest('hex');
   return {
+    previousModel(session) {
+      if (!session || activeSessions.has(session)) return null;
+      let fd;
+      try {
+        fd = openSync(markerPath(session), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
+        if (!fstatSync(fd).isFile()) return null;
+        const buffer = Buffer.alloc(513);
+        const length = readSync(fd,buffer,0,buffer.length,0);
+        if (!length || length > 512) return null;
+        return buffer.toString('utf8',0,length);
+      } catch (error) {
+        if (error.code === 'ENOENT') return null;
+        throw error;
+      } finally {
+        if (fd !== undefined) closeSync(fd);
+      }
+    },
     rejection(body,session) {
       let {messages} = body;
       if (!Array.isArray(messages) || !messages.length) return 'missing_messages';

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 )
@@ -15,6 +16,7 @@ var codexPrompt string
 var registrySnapshot []byte
 
 type modelMetadata struct {
+	CodexNaming              bool     `json:"codex_naming,omitempty"`
 	CodexGuardian            bool     `json:"codex_guardian,omitempty"`
 	ClaudeBundledTranslation bool     `json:"claude_bundled_translation,omitempty"`
 	DisplayName              string   `json:"display_name"`
@@ -35,7 +37,23 @@ type modelRegistry struct {
 
 func bundledModelRegistry() (modelRegistry, error) {
 	var registry modelRegistry
-	if err := json.Unmarshal(registrySnapshot, &registry); err != nil || registry.Models == nil {
+	fields, err := routingObject(registrySnapshot)
+	if err != nil {
+		return registry, errors.New("invalid bundled model registry")
+	}
+	for key := range fields {
+		switch key {
+		case "models", "source", "disables":
+		default:
+			return registry, fmt.Errorf("unknown bundled model registry field %q", key)
+		}
+	}
+	if raw, ok := fields["disables"]; ok {
+		if err := json.Unmarshal(raw, &registry.Disables); err != nil || registry.Disables == nil {
+			return registry, errors.New("invalid bundled model disables")
+		}
+	}
+	if err := json.Unmarshal(fields["models"], &registry.Models); err != nil || registry.Models == nil {
 		return registry, errors.New("invalid bundled model registry")
 	}
 	for _, rule := range registry.Disables {
@@ -82,7 +100,7 @@ func (inventory modelInventory) prepareModelCatalog(model string) (string, error
 		if identity == model {
 			reviewer = guardian
 		}
-		entry, err := modelCatalogEntry(identity, reviewer)
+		entry, err := inventory.registry.modelCatalogEntry(identity, reviewer)
 		if err != nil {
 			return "", err
 		}
@@ -96,8 +114,8 @@ func (inventory modelInventory) prepareModelCatalog(model string) (string, error
 	return writeModelCatalog(entries, "")
 }
 
-func modelCatalogEntry(identity, guardian string) (map[string]any, error) {
-	candidate, err := metadataFor(identity)
+func (registry modelRegistry) modelCatalogEntry(identity, guardian string) (map[string]any, error) {
+	candidate, err := registry.codexMetadata(identity)
 	if err != nil {
 		return nil, err
 	}

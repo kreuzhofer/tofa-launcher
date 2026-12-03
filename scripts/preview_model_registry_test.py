@@ -72,6 +72,21 @@ class RefreshPreviewTest(unittest.TestCase):
         self.assertIsNone(report["additions"]["org/new"]["responses_api"])
         self.assertEqual(report["provider"]["org/new"]["status"], "error")
 
+    def test_output_modality_loss_and_unresolved_output_are_reviewable(self):
+        embedding = parent("org/embed")
+        embedding["flavors"][0]["model_type"] = "embedding"
+        unknown = parent("org/unknown")
+        del unknown["flavors"][0]["model_type"]
+        self.feed.write_text(json.dumps([embedding, unknown, parent("org/new")]))
+        self.registry.write_text(json.dumps({"models": {"org/embed": {"output_modalities": ["text"]}}}))
+        result = self.run_preview()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        report = json.loads(result.stdout)
+        self.assertEqual(report["changes"]["org/embed"]["output_modalities"],
+                         {"before": ["text"], "after": ["embedding"]})
+        self.assertEqual(report["additions"]["org/new"]["output_modalities"], ["text"])
+        self.assertIn("output_modalities", report["unresolved"]["org/unknown"])
+
     def test_ambiguous_or_malformed_input_stops_the_preview(self):
         record = parent("org/new")
         self.registry.write_text('{"models": {}}')

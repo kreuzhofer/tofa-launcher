@@ -59,7 +59,7 @@ func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, elec
 		}
 		identity := choice.identity
 		guardian := inventory.guardian
-		entry, err := modelCatalogEntry(identity, guardian)
+		entry, err := inventory.registry.modelCatalogEntry(identity, guardian)
 		if err != nil {
 			return "", err
 		}

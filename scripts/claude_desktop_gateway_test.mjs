@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {spawn} from 'node:child_process';
 import {setTimeout as delay} from 'node:timers/promises';
 import {once} from 'node:events';
-import {mkdtempSync,openSync,closeSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,openSync,closeSync,readFileSync,rmSync,readdirSync,writeFileSync} from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
@@ -15,7 +15,7 @@ const slot = 'claude-fable-5';
 const model = 'moonshotai/Kimi-K3.1-Pro';
 const first = [{role:'user',content:'synthetic-prompt-marker'}];
 
-async function fixture(t, respond) {
+async function fixture(t, respond, config = {}) {
   const dir = mkdtempSync(path.join(os.tmpdir(),'tofa-gateway-test-'));
   t.after(() => rmSync(dir,{recursive:true,force:true}));
   const log = path.join(dir,'diagnostic.jsonl');
@@ -43,7 +43,7 @@ async function fixture(t, respond) {
   t.after(async () => { relay.stdin.end(); await exited; });
   const reader = createInterface({input:relay.stdout});
   const ready = once(reader,'line');
-  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,metadata:{claude_alias:"nebius-kimi-k3-1-pro",claude_bundled_translation:true},desktopSlot:slot,sessionDirectory:dir})+'\n');
+  relay.stdin.write(JSON.stringify({endpoint:'http://127.0.0.1:'+upstream.address().port,project:'p',key:'synthetic-project-secret',token:'synthetic-local-secret',model,metadata:{claude_alias:"nebius-kimi-k3-1-pro",claude_bundled_translation:true},desktopSlot:slot,sessionDirectory:dir,...config})+'\n');
   const [port] = await ready;
   const url = 'http://127.0.0.1:'+port;
   const send = async (data, token='synthetic-local-secret', route='/v1/messages') => {
@@ -206,4 +206,33 @@ test('native fresh task and continuation preserve trailing system context and en
     {messages:[user,{role:'user',content:'unproven history'}]},
   ]) assert.equal((await f.send({stream:true,...body})).status,409);
   assert.equal(f.calls.length,2);
+});
+
+test('a later release explains a saved disabled model without admitting its transcript', async t => {
+  const sessionDirectory = mkdtempSync(path.join(os.tmpdir(),'tofa-saved-session-'));
+  t.after(() => rmSync(sessionDirectory,{recursive:true,force:true}));
+  const firstLaunch = await fixture(t, null, {sessionDirectory});
+  firstLaunch.activate();
+  assert.equal((await firstLaunch.send({stream:true})).status,200);
+  await firstLaunch.stop();
+  const [name] = readdirSync(sessionDirectory);
+  const marker = path.join(sessionDirectory,name);
+  assert.equal(readFileSync(marker,'utf8'),model);
+  const nextLaunch = await fixture(t,null,{
+    sessionDirectory, model:'zai-org/GLM-5.3', metadata:{claude_alias:'nebius-glm-5-3',claude_bundled_translation:true},
+    disabledMains:{[model]:'Paused for provider repair'},
+  });
+  nextLaunch.activate();
+  const history = [...first,{role:'assistant',content:'synthetic-answer-marker'},{role:'user',content:'continue'}];
+  for (const messages of [first,history]) {
+    const reply = await nextLaunch.send({messages});
+    assert.equal(reply.status,409);
+    assert.ok(reply.text.includes(model));
+    assert.match(reply.text,/Paused for provider repair/);
+  }
+  writeFileSync(marker,''); // Releases predating the recorded model.
+  const legacy = await nextLaunch.send({messages:history});
+  assert.equal(legacy.status,409);
+  assert.match(legacy.text,/Cannot verify the original model/);
+  assert.equal(nextLaunch.calls.length,0);
 });

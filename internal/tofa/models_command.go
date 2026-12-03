@@ -63,8 +63,7 @@ func (a *App) listModels(ctx context.Context, s Store, args []string) error {
 		if err != nil {
 			return err
 		}
-		printTargetInventory(a.Out, inventory)
-		return nil
+		return printTargetInventory(a.Out, inventory)
 	}
 	return printModelMatrix(ctx, a.Out, models)
 }
