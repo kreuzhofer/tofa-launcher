@@ -22,7 +22,17 @@ type Model struct {
 	SupportedFeatures []string `json:"supported_features"`
 }
 
+// Scoped to a single invocation that fetched its project during first-use login.
+type projectCatalog struct {
+	project, key string
+	models       []Model
+}
+
 func (a *App) models(project, key string) ([]Model, error) {
+	if snapshot := a.onboardingCatalog; snapshot != nil && snapshot.project == project && snapshot.key == key {
+		a.onboardingCatalog = nil
+		return snapshot.models, nil
+	}
 	endpoint := a.Endpoint
 	if endpoint == "" {
 		endpoint = Endpoint

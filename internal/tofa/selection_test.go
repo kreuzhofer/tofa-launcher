@@ -83,11 +83,11 @@ func TestExplicitSelectionRejectsInvalidModelsBeforeLaunch(t *testing.T) {
 		name, main, catalog, want string
 		flags                     []string
 	}{
-		{name: "unknown main metadata", main: "fixture-model", want: "main model fixture-model: missing bundled model metadata"},
-		{name: "unknown direct metadata", main: "fixture-model", flags: []string{"--direct"}, want: "missing bundled model metadata"},
+		{name: "unknown main metadata", main: "fixture-model", want: "main model fixture-model: Awaiting model metadata"},
+		{name: "unknown direct metadata", main: "fixture-model", flags: []string{"--direct"}, want: "Awaiting model metadata"},
 		{name: "unavailable main", main: "absent/model", want: "main model absent/model: not available"},
 		{name: "missing default Guardian", main: "moonshotai/Kimi-K3", catalog: `{"data":[{"id":"moonshotai/Kimi-K3"}]}`, want: "Guardian model zai-org/GLM-5.3-Flash: not available"},
-		{name: "unknown Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: missing bundled model metadata"},
+		{name: "unknown Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: Awaiting model metadata"},
 		{name: "unavailable Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "absent/model"}, want: "Guardian model absent/model: not available"},
 		{name: "empty Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", ""}, want: "valid model ID"},
 		{name: "direct override", main: "moonshotai/Kimi-K3", flags: []string{"--direct", "--guardian-model", "moonshotai/Kimi-K3"}, want: "adapted connection"},

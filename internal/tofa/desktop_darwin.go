@@ -227,38 +227,33 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	if len(models) == 0 {
 		return errors.New("no models available in this project's catalog")
 	}
-	if err := validateAvailableRole(models, "Guardian", *guardian); err != nil {
-		return err
-	}
-	if !modelSelected {
-		choices, err := mainModelChoices(models, "codex-desktop", "adapted", *guardian)
-		if err != nil {
-			return err
-		}
-		*model, err = a.pickMainModel(ctx, choices, "Codex desktop", "adapted", *guardian)
-		if err != nil {
-			return err
-		}
-	}
-	if err := validateAvailableRole(models, "main", *model); err != nil {
-		return err
-	}
-	status, err := selectionStatus("codex-desktop", "adapted", *model, *guardian)
+	inventory, err := resolveModelInventory(models, "codex-desktop", "adapted", *guardian)
 	if err != nil {
 		return err
 	}
-	// Snapshot the available eligible mains once for the catalog and request route.
-	mainModels := []string{}
-	for _, available := range models {
-		if available.ID == desktopNamingModel {
-			continue // Dedicated naming role; do not add it to the main picker/catalog.
-		}
-		if _, err := metadataFor(available.ID); err != nil {
-			fmt.Fprintf(a.Out, "Desktop model unavailable: %s: %v\n", available.ID, err)
-			continue
-		}
-		mainModels = append(mainModels, available.ID)
+	if _, err := inventory.require("Guardian", *guardian); err != nil {
+		return err
 	}
+	if !modelSelected {
+		*model, err = a.pickMainModel(ctx, inventory.choices, "Codex desktop", "adapted", *guardian)
+		if err != nil {
+			return err
+		}
+	}
+	selected, err := inventory.require("main", *model)
+	if err != nil {
+		return err
+	}
+	status := selected.status
+	mainModels := inventory.readyIDs()
+	fmt.Fprintf(a.Out, "Token Factory models: %d Ready, %d Unavailable. Details: tofa models --target codex-desktop", len(mainModels), len(models)-len(mainModels))
+	if *project != "" {
+		fmt.Fprintf(a.Out, " --project-id '%s'", strings.ReplaceAll(*project, "'", "'\\''"))
+	}
+	if *guardian != defaultGuardianModel {
+		fmt.Fprintf(a.Out, " --guardian-model '%s'", strings.ReplaceAll(*guardian, "'", "'\\''"))
+	}
+	fmt.Fprintln(a.Out)
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	bundle, err := discoverDesktop(ctx, *path)
@@ -336,7 +331,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 	}()
 	route := &desktopRoute{Bridge: bridge, Engine: bundle.engine, Home: home, ready: make(chan struct{}), claim: make(chan int, 1), mainPID: &atomic.Int64{}}
 	route.InferenceCapability = adapter.inferenceToken
-	route.namingUnavailable = desktopNamingUnavailable(models)
+	route.namingUnavailable = inventory.namingUnavailable
 	if route.namingUnavailable != "" {
 		fmt.Fprintln(a.Out, "Automatic naming unavailable:", route.namingUnavailable)
 	}
@@ -359,7 +354,7 @@ func (a *App) launchDesktop(ctx context.Context, s Store, args []string) (result
 				return err
 			}
 		}
-		catalog, err := prepareDesktopCatalog(ownerContext, bundle, home, profile, workspace, mainModels, *guardian, root)
+		catalog, err := prepareDesktopCatalog(ownerContext, bundle, home, profile, workspace, inventory, root)
 		if err != nil {
 			return err
 		}

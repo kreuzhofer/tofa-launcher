@@ -55,7 +55,7 @@ func TestDesktopCatalogOffersAllEligibleModelsRegardlessOfDefault(t *testing.T) 
 				}
 			}
 			stop()
-			if entries["fixture-model"] != nil || !strings.Contains(output.String(), "fixture-model: missing bundled model metadata") {
+			if entries["fixture-model"] != nil || !strings.Contains(output.String(), "5 Ready, 2 Unavailable") {
 				t.Fatal("incompatible catalog entry must be explained without fabricated metadata")
 			}
 		})

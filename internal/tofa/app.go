@@ -32,6 +32,7 @@ type App struct {
 	RunClient             func(args, env []string) error
 	Prompt                func(label string, secret bool) (string, error)
 	Uninstall             func(purge bool) error
+	onboardingCatalog     *projectCatalog
 	evaluation            *evaluationObserver
 	nativeAccountRoute    bool
 	qualificationRequests int
@@ -43,6 +44,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
   tofa models [--project-id ID]              List available models
+  tofa models --target codex-desktop [--guardian-model ID]  Explain Desktop readiness
   tofa launch claude [--model ID] [-- ARGS]
   tofa launch claude-desktop [--model ID]    Open Experimental Claude Desktop on macOS ARM64
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
@@ -93,6 +95,8 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 	if executable, err := os.Executable(); err == nil && filepath.Base(executable) == "tofa-desktop-engine" {
 		return runDesktopBridge(args)
 	}
+	invocation := *a
+	a = &invocation
 	if a.Out == nil {
 		a.Out = os.Stdout
 	}
@@ -169,12 +173,20 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		return a.login(s, args[2:])
 	case "models":
 		fs := flags("models")
+		target := fs.String("target", "", "")
+		guardian := fs.String("guardian-model", defaultGuardianModel, "")
 		project := fs.String("project-id", "", "")
 		if err := fs.Parse(args[1:]); err != nil {
 			return err
 		}
 		if fs.NArg() != 0 {
 			return errors.New("unexpected models argument")
+		}
+		if *target != "" && *target != "codex-desktop" {
+			return fmt.Errorf("unknown inventory target %q", *target)
+		}
+		if !validText(*guardian, 512) {
+			return errors.New("Guardian requires a valid model ID")
 		}
 		c, key, err := s.Credentials()
 		if err != nil {
@@ -189,6 +201,14 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		models, err := a.models(c.ProjectID, key)
 		if err != nil {
 			return err
+		}
+		if *target != "" {
+			inventory, err := resolveModelInventory(models, *target, "adapted", *guardian)
+			if err != nil {
+				return err
+			}
+			printTargetInventory(a.Out, inventory)
+			return nil
 		}
 		fmt.Fprintln(a.Out, "MODEL\tCODEX COMPATIBILITY")
 		for _, m := range models {

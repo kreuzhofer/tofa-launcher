@@ -17,7 +17,7 @@ import (
 // Export before applying Token Factory overrides. The engine owns native auth,
 // policy, cache freshness and descriptor resolution; model/list is a lossy
 // picker projection and cannot be used to reconstruct these descriptors.
-func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, electron, workspace string, models []string, guardian, runtimeDir string) (string, error) {
+func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, electron, workspace string, inventory modelInventory, runtimeDir string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, bundle.engine, "debug", "models")
@@ -36,7 +36,7 @@ func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, elec
 		return "", err
 	}
 	seen := make(map[string]bool)
-	for _, model := range models {
+	for _, model := range inventory.readyIDs() {
 		seen[model] = true
 	}
 	for _, raw := range native.Models {
@@ -49,19 +49,21 @@ func prepareDesktopCatalog(ctx context.Context, bundle desktopBundle, home, elec
 	// Preserve every native descriptor, including fields unknown to this launcher.
 	// Each eligible Token Factory main uses the launch Guardian, including when
 	// the same model is selected for both roles.
-	entries := make([]any, 0, len(native.Models)+len(models))
+	entries := make([]any, 0, len(seen))
 	for _, raw := range native.Models {
 		entries = append(entries, raw)
 	}
-	for _, identity := range models {
+	for _, choice := range inventory.choices {
+		if choice.disabled != "" {
+			continue
+		}
+		identity := choice.identity
+		guardian := inventory.guardian
 		entry, err := modelCatalogEntry(identity, guardian)
 		if err != nil {
 			return "", err
 		}
-		status, err := selectionStatus("codex-desktop", "adapted", identity, guardian)
-		if err != nil {
-			return "", err
-		}
+		status := choice.status
 		entry["description"] = "Token Factory main; " + status + "; Guardian: " + guardian
 		if identity == "nvidia/Nemotron-3-Ultra-550b-a55b" {
 			entry["display_name"] = "Nemotron 3 Ultra (Token Factory)"

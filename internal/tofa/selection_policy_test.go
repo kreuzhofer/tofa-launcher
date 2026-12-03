@@ -94,8 +94,8 @@ func TestLaunchSupportUsesExactRecordedCombination(t *testing.T) {
 }
 
 func TestLaunchRejectsIncompatibleRoleMetadataEvenWithOptIn(t *testing.T) {
-	original := candidateSnapshot
-	t.Cleanup(func() { candidateSnapshot = original })
+	original := registrySnapshot
+	t.Cleanup(func() { registrySnapshot = original })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Write([]byte(`{"data":[{"id":"moonshotai/Kimi-K3"},{"id":"zai-org/GLM-5.3-Flash"}]}`))
 	}))
@@ -120,7 +120,7 @@ func TestLaunchRejectsIncompatibleRoleMetadataEvenWithOptIn(t *testing.T) {
 				default:
 					metadata[field] = false
 				}
-				candidateSnapshot, _ = json.Marshal(snapshot)
+				registrySnapshot, _ = json.Marshal(snapshot)
 				dir := t.TempDir()
 				store := Store{Dir: dir}
 				if err := store.Login("test-project", "synthetic-key", "file"); err != nil {

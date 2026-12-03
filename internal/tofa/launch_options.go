@@ -6,6 +6,8 @@ import (
 	"runtime"
 )
 
+const defaultGuardianModel = "zai-org/GLM-5.3-Flash"
+
 // Parse before onboarding so invalid invocations never solicit credentials.
 // An empty target represents the bare launch, whose target is still to be picked.
 type launchOptions struct {
@@ -74,7 +76,7 @@ func parseLaunchOptions(target string, args []string) (launchOptions, error) {
 		return o, errors.New("Guardian requires a valid model ID and the adapted connection")
 	}
 	if !o.direct && guardians == 0 {
-		o.guardian = "zai-org/GLM-5.3-Flash"
+		o.guardian = defaultGuardianModel
 	}
 	if target == "codex-desktop" {
 		if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {

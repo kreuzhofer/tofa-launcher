@@ -61,6 +61,7 @@ func (a *App) onboard(ctx context.Context, s Store, project string) error {
 	if len(models) == 0 {
 		return errors.New("no models available in this project's catalog")
 	}
+	a.onboardingCatalog = &projectCatalog{project: c.ProjectID, key: key, models: models}
 	_, err = fmt.Fprintln(a.Out, "Catalog authentication succeeded. Continuing launch.")
 	return err
 }

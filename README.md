@@ -256,6 +256,7 @@ go build -o tofa ./cmd/tofa
 ./tofa doctor
 ./tofa auth login
 ./tofa models
+./tofa models --target codex-desktop
 ./tofa launch codex --model '<catalog-model-id>'
 ```
 

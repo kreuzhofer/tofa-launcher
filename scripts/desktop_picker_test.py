@@ -73,6 +73,7 @@ class DesktopPickerTests(PickerFixture):
         self.read_until('Guardian: ' + KIMI)
         self.assertIn(b'Catalog authentication succeeded', self.output)
         self.assertNotIn(b'Choose a main model', self.output)
+        self.assertEqual(len([r for r in self.requests if r[2] is None]), 1)
         self.assertTrue(all('ai_project_id=desktop-override' in r[0] for r in self.requests))
         self.stop_desktop(child)
 
@@ -129,11 +130,22 @@ class DesktopPickerTests(PickerFixture):
         self.assertNotIn(b'Launch experimental selection?', self.output)
         self.stop_desktop(child)
 
+    def test_frozen_inventory_in_picker(self):
+        audit = pathlib.Path(__file__).resolve().parents[1] / 'internal/tofa/testdata/model-audit-2026-12-03.tsv'
+        self.models = [row.split('\t')[0] for row in audit.read_text().splitlines()[1:]]
+        self.start([])
+        self.read_until('[ Ready 6 ]   Unavailable 19')
+        os.write(self.master, b'\tDeepSeek-V4.1-Flash-1017-fast')
+        self.wait_for_screen(lambda lines: any('Awaiting model metadata' in line for line in lines))
+        self.assert_no_start()
+        os.write(self.master, b'\x03')
+        self.finish(1)
+
     def test_disabled_metadata_cannot_be_confirmed(self):
         self.start(['--allow-unverified'])
         self.read_until('Enter confirms')
         os.write(self.master, b'\t\r')
-        self.read_until('missing bundled model metadata')
+        self.read_until('Awaiting model metadata')
         self.read_until('cannot be launched')
         self.assert_no_start()
         os.write(self.master, b'\x03')
@@ -145,7 +157,7 @@ class DesktopPickerTests(PickerFixture):
             ([KIMI, GLM], 503, [], 'model catalog returned HTTP 503'),
             ([KIMI], 200, [], 'Guardian model ' + GLM + ': not available'),
             ([KIMI, GLM], 200, ['--guardian-model', 'absent/model'], 'not available'),
-            ([KIMI, 'mid/unknown-model'], 200, ['--guardian-model', 'mid/unknown-model'], 'missing bundled model metadata'),
+            ([KIMI, 'mid/unknown-model'], 200, ['--guardian-model', 'mid/unknown-model'], 'Awaiting model metadata'),
             ([KIMI, GLM], 200, ['--model', ''], 'valid explicit --model ID'),
             ([KIMI, GLM], 200, ['--model', 'absent/model'], 'not available'),
         ]:

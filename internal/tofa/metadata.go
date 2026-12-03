@@ -11,8 +11,8 @@ import (
 //go:embed assets/codex-prompt.md
 var codexPrompt string
 
-//go:embed assets/evaluation-candidates.json
-var candidateSnapshot []byte
+//go:embed assets/model-registry.json
+var registrySnapshot []byte
 
 type modelMetadata struct {
 	DisplayName string   `json:"display_name"`
@@ -22,16 +22,32 @@ type modelMetadata struct {
 	Tools       bool     `json:"function_calling"`
 }
 
+var errAwaitingMetadata = errors.New("Awaiting model metadata")
+
+type modelRegistry struct {
+	Models map[string]modelMetadata `json:"models"`
+}
+
+func bundledModelRegistry() (modelRegistry, error) {
+	var registry modelRegistry
+	if err := json.Unmarshal(registrySnapshot, &registry); err != nil || registry.Models == nil {
+		return registry, errors.New("invalid bundled model registry")
+	}
+	return registry, nil
+}
+
 func metadataFor(identity string) (modelMetadata, error) {
-	var snapshot struct {
-		Models map[string]modelMetadata `json:"models"`
+	registry, err := bundledModelRegistry()
+	if err != nil {
+		return modelMetadata{}, err
 	}
-	if err := json.Unmarshal(candidateSnapshot, &snapshot); err != nil {
-		return modelMetadata{}, errors.New("invalid bundled model metadata")
-	}
-	candidate, known := snapshot.Models[identity]
+	return registry.codexMetadata(identity)
+}
+
+func (registry modelRegistry) codexMetadata(identity string) (modelMetadata, error) {
+	candidate, known := registry.Models[identity]
 	if !known {
-		return candidate, errors.New("missing bundled model metadata")
+		return candidate, errAwaitingMetadata
 	}
 	if candidate.DisplayName == "" || candidate.Context <= 4096 || !slices.Contains(candidate.Modalities, "text") || !candidate.Responses || !candidate.Tools {
 		return candidate, errors.New("incompatible model metadata: Codex requires text input, Responses, function calling and a context window above 4096")

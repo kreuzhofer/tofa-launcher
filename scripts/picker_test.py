@@ -663,7 +663,7 @@ else:
     def test_all_blocked_rows_explain_reasons_without_prompt(self):
         self.models = ['outside/shortlist']
         self.start(['launch', 'codex', '--direct', '--allow-unverified'])
-        self.read_until('outside/shortlist [disabled: missing bundled model metadata]')
+        self.read_until('outside/shortlist [disabled: Awaiting model metadata]')
         self.read_until('no eligible main models')
         self.finish(1)
         self.assertFalse(self.marker.exists())

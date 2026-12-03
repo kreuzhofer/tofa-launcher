@@ -91,10 +91,12 @@ func TestDesktopRejectsInvalidSelectionBeforeStartingTarget(t *testing.T) {
 	}{
 		{name: "missing main", want: "explicit --model"},
 		{name: "unavailable main", main: "absent/model", want: "main model absent/model: not available"},
-		{name: "main metadata", main: "fixture-model", want: "main model fixture-model: missing bundled model metadata"},
+		{name: "main metadata", main: "fixture-model", want: "main model fixture-model: Awaiting model metadata"},
+		{name: "naming only main", main: "nvidia/Nemotron-3_5-Lightning", want: "main model nvidia/Nemotron-3_5-Lightning: Reviewed for automatic naming only"},
+		{name: "naming only Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "nvidia/Nemotron-3_5-Lightning"}, want: "Guardian model nvidia/Nemotron-3_5-Lightning: Reviewed for automatic naming only"},
 		{name: "unavailable default", main: "moonshotai/Kimi-K3", catalog: `{"data":[{"id":"moonshotai/Kimi-K3"}]}`, want: "Guardian model zai-org/GLM-5.3-Flash: not available"},
 		{name: "unavailable override", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "absent/model"}, want: "Guardian model absent/model: not available"},
-		{name: "Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: missing bundled model metadata"},
+		{name: "Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: Awaiting model metadata"},
 		{name: "empty Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", ""}, want: "valid model ID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,5 +323,64 @@ func TestDesktopOrdinaryRecoveryGuidanceSupportsSelectedMain(t *testing.T) {
 		if err := app.Run(args); err != nil {
 			t.Fatalf("legacy owned provider refused: %v", err)
 		}
+	}
+}
+
+func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
+	rows := frozenModelAudit(t)
+	var project []map[string]string
+	for _, row := range rows {
+		project = append(project, map[string]string{"id": row.ID})
+	}
+	bundle, capture := desktopFixture(t, "ignore")
+	app, out := adapterFixture(t, nil, nil)
+	var catalogRequests, dispatches atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			catalogRequests.Add(1)
+			json.NewEncoder(w).Encode(map[string]any{"data": project})
+			return
+		}
+		dispatches.Add(1)
+		io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+	app.Endpoint = server.URL
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	if catalogRequests.Load() != 1 {
+		t.Errorf("fetched project %d times", catalogRequests.Load())
+	}
+	data, err := os.ReadFile(child.CatalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog struct{ Models []struct{ Slug string } }
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	present := map[string]bool{}
+	for _, entry := range catalog.Models {
+		present[entry.Slug] = true
+	}
+	if len(present) != 7 || !present["gpt-6-astra"] {
+		t.Errorf("expected six Token Factory mains and native descriptor: %v", present)
+	}
+	token := desktopInferenceToken(t, child)
+	for _, row := range rows {
+		ready := row.Codex == "Ready"
+		if present[row.ID] != ready {
+			t.Errorf("catalog mismatch for %s", row.ID)
+		}
+		before := dispatches.Load()
+		response := adapterRequest(t, child.Env["TOFA_DESKTOP_CONTEXT"], token, `{"model":"`+row.ID+`","input":[]}`)
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if ready && (response.StatusCode != 200 || dispatches.Load() != before+1) || !ready && (response.StatusCode != 400 || dispatches.Load() != before) {
+			t.Errorf("unexpected admission for %s: %d %s", row.ID, response.StatusCode, body)
+		}
+	}
+	stop()
+	if !strings.Contains(out.String(), "6 Ready, 19 Unavailable") || !strings.Contains(out.String(), "tofa models --target codex-desktop") || strings.Contains(out.String(), "Desktop model unavailable:") {
+		t.Errorf("unexpected readiness output: %s", out)
 	}
 }
