@@ -26,6 +26,9 @@ func TestClaudePublicLaunch(t *testing.T) {
 		{"zai-org/GLM-5.3-Flash", "nebius-glm-5-3-flash"},
 		{"deepseek-ai/DeepSeek-V4.1-Flash", "deepseek-ai/DeepSeek-V4.1-Flash"},
 		{"NousResearch/Hermes-4-405B", "nebius-hermes-4-405b"},
+		{"google/gemma-3-27b-it", "google/gemma-3-27b-it"},
+		{"zai-org/GLM-5.4", "zai-org/GLM-5.4"},
+		{"deepseek-ai/DeepSeek-V4.1-Flash-1017-fast", "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast"},
 	} {
 		t.Run(tc.model, func(t *testing.T) { testClaudePublicLaunch(t, tc.model, tc.alias) })
 	}

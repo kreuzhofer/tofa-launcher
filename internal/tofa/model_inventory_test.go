@@ -17,9 +17,9 @@ import (
 
 type auditRow struct{ ID, Codex, Claude string }
 
-func frozenModelAudit(t *testing.T) []auditRow {
+func readCoverage(t *testing.T, path string) []auditRow {
 	t.Helper()
-	data, err := os.ReadFile("testdata/model-audit-2026-12-03.tsv")
+	data, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,6 +38,25 @@ func frozenModelAudit(t *testing.T) []auditRow {
 			}
 		}
 		rows = append(rows, auditRow{fields[0], fields[1], fields[2]})
+	}
+	return rows
+}
+
+func reviewedModelCoverage(t *testing.T) []auditRow {
+	t.Helper()
+	rows := readCoverage(t, "testdata/model-audit-2026-12-03.tsv")
+	reviewed := map[string]auditRow{}
+	for _, updated := range readCoverage(t, "testdata/model-coverage-2026-12-03.tsv") {
+		reviewed[updated.ID] = updated
+	}
+	for i, row := range rows {
+		if updated, ok := reviewed[row.ID]; ok {
+			rows[i] = updated
+			delete(reviewed, row.ID)
+		}
+	}
+	if len(reviewed) != 0 {
+		t.Fatalf("coverage changes reference IDs outside the audit: %v", reviewed)
 	}
 	if len(rows) != 25 {
 		t.Fatalf("expected 25 audited IDs, got %d", len(rows))
@@ -58,9 +77,9 @@ func desktopPlatformAvailable(t *testing.T) bool {
 }
 
 func TestCodexDesktopTargetInventory(t *testing.T) {
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	app, out := adapterFixture(t, nil, nil)
-	var models []map[string]string
+	models := []map[string]string{{"id": "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast-new"}}
 	for _, r := range rows {
 		models = append(models, map[string]string{"id": r.ID})
 	}
@@ -95,7 +114,7 @@ func TestCodexDesktopTargetInventory(t *testing.T) {
 			t.Errorf("missing %s %s", r.ID, want)
 		}
 	}
-	if !strings.Contains(out.String(), "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast\tUnavailable\tAwaiting model metadata") {
+	if !strings.Contains(out.String(), "deepseek-ai/DeepSeek-V4.1-Flash-1017-fast-new\tUnavailable\tAwaiting model metadata") {
 		t.Errorf("unknown variant reason missing: %s", out)
 	}
 }

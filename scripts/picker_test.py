@@ -24,6 +24,16 @@ GLM = 'zai-org/GLM-5.3-Flash'
 DEEPSEEK = 'deepseek-ai/DeepSeek-V4.1-Flash'
 
 
+def reviewed_model_coverage():
+    directory = ROOT / 'internal/tofa/testdata'
+    rows = {}
+    for filename in ('model-audit-2026-12-03.tsv', 'model-coverage-2026-12-03.tsv'):
+        for line in (directory / filename).read_text().splitlines()[1:]:
+            model, codex, claude = line.split('\t')
+            rows[model] = (model, codex, claude)
+    return list(rows.values())
+
+
 class PickerFixture(unittest.TestCase):
     support_records = [
         dict(target='codex', route='adapted', main=KIMI, guardian=GLM),
@@ -686,16 +696,15 @@ else:
         self.assertFalse(self.marker.exists())
 
     def test_frozen_codex_picker_membership_on_both_routes(self):
-        audit = ROOT / 'internal/tofa/testdata/model-audit-2026-12-03.tsv'
-        rows = [line.split('\t') for line in audit.read_text().splitlines()[1:]]
+        rows = reviewed_model_coverage()
         self.models = [identity for identity, _, _ in rows]
         for flags in ([], ['--direct']):
             self.start(['launch', 'codex', *flags])
-            self.read_until('[ Ready 6 ]   Unavailable 19')
+            self.read_until('[ Ready 21 ]   Unavailable 4')
             for view in ('Ready', 'Unavailable'):
                 if view == 'Unavailable':
                     os.write(self.master, b'\t')
-                    self.read_until('[ Unavailable 19 ]')
+                    self.read_until('[ Unavailable 4 ]')
                 for identity, state, _ in rows:
                     if state == view:
                         # Each redraw starts at the top and paints the complete screen.

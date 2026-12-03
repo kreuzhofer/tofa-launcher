@@ -10,7 +10,7 @@ import (
 )
 
 func TestClaudeTargetInventoriesMatchFrozenProject(t *testing.T) {
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	var models []map[string]string
 	for _, row := range rows {
 		models = append(models, map[string]string{"id": row.ID})
@@ -57,7 +57,7 @@ func TestClaudeScriptedSelectionMatchesFrozenProject(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("Claude CLI requires Apple Silicon")
 	}
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	var models []map[string]string
 	for _, row := range rows {
 		models = append(models, map[string]string{"id": row.ID})
@@ -79,7 +79,7 @@ func TestClaudeScriptedSelectionMatchesFrozenProject(t *testing.T) {
 			if err != nil || !launched {
 				t.Errorf("%s: launch failed: %v", row.ID, err)
 			}
-		} else if err == nil || !strings.Contains(err.Error(), row.ID+": Awaiting model metadata") || launched {
+		} else if err == nil || !strings.Contains(err.Error(), row.ID+": Claude requires a reviewed relay definition") || launched {
 			t.Errorf("%s: expected unavailable reason before launch, got %v", row.ID, err)
 		}
 	}

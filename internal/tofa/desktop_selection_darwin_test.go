@@ -94,8 +94,7 @@ func TestDesktopRejectsInvalidSelectionBeforeStartingTarget(t *testing.T) {
 		{name: "missing main", want: "explicit --model"},
 		{name: "unavailable main", main: "absent/model", want: "main model absent/model: not available"},
 		{name: "main metadata", main: "fixture-model", want: "main model fixture-model: Awaiting model metadata"},
-		{name: "naming only main", main: "nvidia/Nemotron-3_5-Lightning", want: "main model nvidia/Nemotron-3_5-Lightning: Reviewed for automatic naming only"},
-		{name: "naming only Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "nvidia/Nemotron-3_5-Lightning"}, want: "Guardian model nvidia/Nemotron-3_5-Lightning: Reviewed for automatic naming only"},
+		{name: "unreviewed Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "nvidia/Nemotron-3_5-Lightning"}, want: "Guardian model nvidia/Nemotron-3_5-Lightning: No reviewed eligibility for the Codex Guardian role"},
 		{name: "unavailable default", main: "moonshotai/Kimi-K3", catalog: `{"data":[{"id":"moonshotai/Kimi-K3"}]}`, want: "Guardian model zai-org/GLM-5.3-Flash: not available"},
 		{name: "unavailable override", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "absent/model"}, want: "Guardian model absent/model: not available"},
 		{name: "Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: Awaiting model metadata"},
@@ -329,7 +328,7 @@ func TestDesktopOrdinaryRecoveryGuidanceSupportsSelectedMain(t *testing.T) {
 }
 
 func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	var project []map[string]string
 	for _, row := range rows {
 		project = append(project, map[string]string{"id": row.ID})
@@ -364,8 +363,8 @@ func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
 	for _, entry := range catalog.Models {
 		present[entry.Slug] = true
 	}
-	if len(present) != 7 || !present["gpt-6-astra"] {
-		t.Errorf("expected six Token Factory mains and native descriptor: %v", present)
+	if len(present) != 22 || !present["gpt-6-astra"] {
+		t.Errorf("expected 21 Token Factory mains and native descriptor: %v", present)
 	}
 	token := desktopInferenceToken(t, child)
 	for _, row := range rows {
@@ -382,7 +381,7 @@ func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
 		}
 	}
 	stop()
-	if !strings.Contains(out.String(), "6 Ready, 19 Unavailable") || !strings.Contains(out.String(), "tofa models --target codex-desktop") || strings.Contains(out.String(), "Desktop model unavailable:") {
+	if !strings.Contains(out.String(), "21 Ready, 4 Unavailable") || !strings.Contains(out.String(), "tofa models --target codex-desktop") || strings.Contains(out.String(), "Desktop model unavailable:") {
 		t.Errorf("unexpected readiness output: %s", out)
 	}
 }
@@ -392,7 +391,7 @@ func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
 	bundle, capture := desktopFixture(t, "ignore")
 	var calls atomic.Int32
 	app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, "ok") }, nil)
-	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "nvidia/Nemotron-3_5-Lightning")
 	defer stop()
 	raw, err := os.ReadFile("testdata/desktop-luna6-title-request.json")
 	if err != nil {
@@ -405,7 +404,7 @@ func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
 	if rejected.StatusCode != 400 || !strings.Contains(string(message), "Naming temporarily unavailable") || calls.Load() != 0 {
 		t.Fatalf("title response %d %s; calls=%d", rejected.StatusCode, message, calls.Load())
 	}
-	accepted := adapterRequest(t, endpoint, token, `{"model":"zai-org/GLM-5.3","input":[]}`)
+	accepted := adapterRequest(t, endpoint, token, `{"model":"nvidia/Nemotron-3_5-Lightning","input":[]}`)
 	accepted.Body.Close()
 	if accepted.StatusCode != 200 || calls.Load() != 1 {
 		t.Fatalf("main dispatch %d; calls=%d", accepted.StatusCode, calls.Load())

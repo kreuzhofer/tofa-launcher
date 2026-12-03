@@ -12,7 +12,7 @@ import (
 )
 
 func TestModelMatrixShowsEachProjectIDAcrossAllFourTargets(t *testing.T) {
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	const unknown = "moonshotai/Kimi-K3-new"
 	rows = append(rows, auditRow{unknown, "Unavailable", "Unavailable"})
 	var models []map[string]string

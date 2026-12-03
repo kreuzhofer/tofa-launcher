@@ -199,7 +199,7 @@ func TestDesktopUsesAuthenticatedNativeCatalog(t *testing.T) {
 			wantDescriptor["display_name"] = "Native account choice (ChatGPT)"
 			description, _ := descriptor["description"].(string)
 			wantDescriptor["description"] = "ChatGPT native inference; " + description
-			if len(child.Catalog.Models) != 6 || !reflect.DeepEqual(child.Catalog.Models[0], wantDescriptor) {
+			if len(child.Catalog.Models) != 7 || !reflect.DeepEqual(child.Catalog.Models[0], wantDescriptor) {
 				t.Fatal("effective account catalog replaced with bundled choices or altered")
 			}
 			raw, err = os.ReadFile(filepath.Join(child.Env["CODEX_HOME"], "auth.json"))

@@ -10,7 +10,7 @@ import time
 import urllib.request
 import unittest
 
-from picker_test import PickerFixture, KIMI, GLM, DEEPSEEK
+from picker_test import reviewed_model_coverage, PickerFixture, KIMI, GLM, DEEPSEEK
 
 GLM_MAIN = 'zai-org/GLM-5.3'
 
@@ -131,12 +131,20 @@ class DesktopPickerTests(PickerFixture):
         self.stop_desktop(child)
 
     def test_frozen_inventory_in_picker(self):
-        audit = pathlib.Path(__file__).resolve().parents[1] / 'internal/tofa/testdata/model-audit-2026-12-03.tsv'
-        self.models = [row.split('\t')[0] for row in audit.read_text().splitlines()[1:]]
+        rows = reviewed_model_coverage()
+        self.models = [model for model, _, _ in rows]
         self.start([])
-        self.read_until('[ Ready 6 ]   Unavailable 19')
-        os.write(self.master, b'\tDeepSeek-V4.1-Flash-1017-fast')
-        self.wait_for_screen(lambda lines: any('Awaiting model metadata' in line for line in lines))
+        self.read_until('[ Ready 21 ]   Unavailable 4')
+        for view in ('Ready', 'Unavailable'):
+            if view == 'Unavailable':
+                os.write(self.master, b'\x15\t')
+                self.read_until('[ Unavailable 4 ]')
+            for model, status, _ in rows:
+                if status == view:
+                    self.output = b''
+                    os.write(self.master, b'\x15' + model.encode())
+                    self.wait_for_screen(lambda lines: any(line.strip() == 'Filter: ' + model for line in lines)
+                                         and any(line.strip() == model for line in lines))
         self.assert_no_start()
         os.write(self.master, b'\x03')
         self.finish(1)

@@ -45,10 +45,10 @@ func resolveModelInventory(ctx context.Context, models []Model, target, route, g
 			} else {
 				choice.name = meta.DisplayName
 			}
-			if model.ID == desktopNamingModel {
-				choice.disabled = "Reviewed for automatic naming only in Codex"
-			}
 			guardianChoice := choice
+			if guardianChoice.disabled == "" && !meta.CodexGuardian {
+				guardianChoice.disabled = "No reviewed eligibility for the Codex Guardian role"
+			}
 			if reason := registry.disableReason(model.ID, target, route, "guardian"); reason != "" {
 				guardianChoice.disabled = reason
 			}

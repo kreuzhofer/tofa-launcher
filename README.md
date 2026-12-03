@@ -263,6 +263,10 @@ marks an absent declaration. The preview reads provider facts only and writes to
 stdout. Eligibility, disables, client aliases and dated evaluation evidence
 remain under maintainer control.
 
+An eligible Codex main can serve as Guardian when its exact-ID record also
+sets `codex_guardian` to true. The December 3 review records the source facts
+and decisions for each changed model. [Per-launcher inventory diff](docs/research/model-registry-coverage-2026-12-03.md)
+
 ### Disable a Token Factory model
 
 Maintainers can add an ordered `disables` array alongside `models` in

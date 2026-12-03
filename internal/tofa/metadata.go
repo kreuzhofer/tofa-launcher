@@ -15,6 +15,7 @@ var codexPrompt string
 var registrySnapshot []byte
 
 type modelMetadata struct {
+	CodexGuardian            bool     `json:"codex_guardian,omitempty"`
 	ClaudeBundledTranslation bool     `json:"claude_bundled_translation,omitempty"`
 	DisplayName              string   `json:"display_name"`
 	Context                  int      `json:"context_window"`

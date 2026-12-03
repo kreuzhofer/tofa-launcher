@@ -14,7 +14,7 @@ import (
 )
 
 func TestCodexInventoryAgreesWithScriptedLaunch(t *testing.T) {
-	rows := frozenModelAudit(t)
+	rows := reviewedModelCoverage(t)
 	var project []map[string]string
 	for _, row := range rows {
 		project = append(project, map[string]string{"id": row.ID})
@@ -102,6 +102,32 @@ func TestCodexInventoryAgreesWithScriptedLaunch(t *testing.T) {
 				})
 			}
 		})
+	}
+}
+
+func TestReviewedMainCoverageKeepsOriginalGuardianMembership(t *testing.T) {
+	baseline := readCoverage(t, "testdata/model-audit-2026-12-03.tsv")
+	var project []map[string]string
+	for _, row := range baseline {
+		project = append(project, map[string]string{"id": row.ID})
+	}
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{"data": project})
+	}))
+	defer server.Close()
+	app, _ := adapterFixture(t, nil, nil)
+	app.Endpoint = server.URL
+	for _, row := range baseline {
+		started := false
+		app.RunClient = func(args, env []string) error { started = true; return nil }
+		err := app.Run([]string{"launch", "codex", "--model", "zai-org/GLM-5.3-Flash", "--guardian-model", row.ID})
+		if row.Codex == "Ready" {
+			if err != nil || !started {
+				t.Errorf("previously reviewed Guardian %s rejected: %v", row.ID, err)
+			}
+		} else if err == nil || started || !strings.Contains(err.Error(), "Guardian model "+row.ID+":") {
+			t.Errorf("unreviewed Guardian %s: started=%v, err=%v", row.ID, started, err)
+		}
 	}
 }
 

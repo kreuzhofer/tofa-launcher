@@ -1623,7 +1623,7 @@ func TestDesktopPreservesFreshNativeCatalog(t *testing.T) {
 		if err := json.Unmarshal(raw, &child); err != nil {
 			t.Fatal(err)
 		}
-		if len(child.Catalog.Models) != 6 {
+		if len(child.Catalog.Models) != 7 {
 			t.Fatalf("native choices lost: got %d descriptors, want native plus Token Factory", len(child.Catalog.Models))
 		}
 		var got, want map[string]any
