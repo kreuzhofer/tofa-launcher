@@ -17,6 +17,14 @@ password=$(openssl rand -hex 32)
 security create-keychain -p "$password" "$TOFA_SIGNING_KEYCHAIN"
 security unlock-keychain -p "$password" "$TOFA_SIGNING_KEYCHAIN"
 security set-keychain-settings -lut 7200 "$TOFA_SIGNING_KEYCHAIN"
+# Register the isolated keychain with the hosted runner's user search list.
+security list-keychains -d user -s "$TOFA_SIGNING_KEYCHAIN"
+# Import Apple's public intermediate as an ordinary certificate. macOS still
+# validates the chain against the system trust store.
+curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+  https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer -o "$scratch/issuer.cer"
+printf '%s  %s\n' f16cd3c54c7f83cea4bf1a3e6a0819c8aaa8e4a1528fd144715f350643d2df3a "$scratch/issuer.cer" | shasum -a 256 -c -
+security import "$scratch/issuer.cer" -k "$TOFA_SIGNING_KEYCHAIN"
 security import "$scratch/identity.p12" -k "$TOFA_SIGNING_KEYCHAIN" -P "$P12_PASSWORD" -T /usr/bin/codesign
 unset P12_PASSWORD
 security set-key-partition-list -S apple-tool:,apple: -s -k "$password" "$TOFA_SIGNING_KEYCHAIN" >/dev/null
