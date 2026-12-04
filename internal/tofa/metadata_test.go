@@ -167,8 +167,8 @@ func TestInvalidEvaluationRolesPreventClientLaunch(t *testing.T) {
 		want           string
 	}{
 		{"moonshotai/Kimi-K3", "", false, "valid model ID"},
-		{"moonshotai/Kimi-K3", "unlisted/model", false, "bundled model metadata"},
-		{"unlisted/model", "moonshotai/Kimi-K3", false, "bundled model metadata"},
+		{"moonshotai/Kimi-K3", "unlisted/model", false, "Awaiting model metadata"},
+		{"unlisted/model", "moonshotai/Kimi-K3", false, "Awaiting model metadata"},
 		{"moonshotai/Kimi-K3", "zai-org/GLM-5.3", false, "not available"},
 		{"moonshotai/Kimi-K3", "moonshotai/Kimi-K3", true, "adapted connection"},
 	} {

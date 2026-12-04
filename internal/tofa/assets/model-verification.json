@@ -30,6 +30,7 @@
     },
     {
       "target": "codex-desktop",
+      "platforms": ["darwin/arm64"],
       "route": "adapted",
       "main": "deepseek-ai/DeepSeek-V4.1-Flash",
       "guardian": "zai-org/GLM-5.3-Flash",
@@ -41,6 +42,7 @@
     },
     {
       "target": "codex-desktop",
+      "platforms": ["darwin/arm64"],
       "route": "adapted",
       "main": "zai-org/GLM-5.3",
       "guardian": "zai-org/GLM-5.3-Flash",

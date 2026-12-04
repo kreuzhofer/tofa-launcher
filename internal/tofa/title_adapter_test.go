@@ -27,13 +27,10 @@ func TestCLIDoesNotRouteNativeDesktopTitle(t *testing.T) {
 				t.Fatal(err)
 			}
 			app, output := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) {
-				got, err := io.ReadAll(r.Body)
-				if err != nil || !reflect.DeepEqual(jsonValue(t, got), jsonValue(t, body)) {
-					t.Error("desktop title policy changed a CLI request")
-				}
+				t.Error("unselected native title model reached Token Factory")
 			}, func(endpoint, token string) error {
 				response := adapterRequest(t, endpoint, token, string(body))
-				if response.StatusCode != 200 {
+				if response.StatusCode != 400 {
 					t.Error(response.Status)
 				}
 				return nil
@@ -186,7 +183,7 @@ func TestAdapterPreservesDesktopTitleResponsesAndFailures(t *testing.T) {
 
 func TestAdapterLeavesOtherModelsTitleRequestsUnchanged(t *testing.T) {
 	p := jsonValue(t, desktopTitleFixture(t)).(map[string]any)
-	p["model"] = "another/model"
+	p["model"] = "zai-org/GLM-5.3-Flash"
 	body, _ := json.Marshal(p)
 	app, output := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) {
 		got, _ := io.ReadAll(r.Body)
@@ -200,7 +197,7 @@ func TestAdapterLeavesOtherModelsTitleRequestsUnchanged(t *testing.T) {
 		}
 		return nil
 	})
-	runAdapted(t, app)
+	runAdaptedSelection(t, app, "zai-org/GLM-5.3-Flash", "zai-org/GLM-5.3-Flash")
 	if strings.Contains(output.String(), "desktop title schema") {
 		t.Error("announced unused adaptation")
 	}

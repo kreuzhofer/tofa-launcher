@@ -37,7 +37,9 @@ type requestAdapter struct {
 	desktop        atomic.Pointer[desktopRoute]
 }
 
-func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, guardian string) (*requestAdapter, error) {
+func (a *App) startAdapter(ctx context.Context, project, key, selectedModel string, inventory modelInventory) (*requestAdapter, error) {
+	guardian := inventory.guardian
+	desktop := inventory.target == "codex-desktop"
 	endpoint := a.Endpoint
 	if endpoint == "" {
 		endpoint = Endpoint
@@ -67,7 +69,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 	}
 	var noticeMu sync.Mutex
 	notice := func(message string) {
-		if selectedModel != "" {
+		if desktop {
 			noticeMu.Lock()
 			defer noticeMu.Unlock()
 			fmt.Fprintln(a.Out, "Desktop request failed:", message)
@@ -213,6 +215,12 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 				}
 				return
 			}
+			if !desktop {
+				if err := inventory.admitCLIRequest(body, selectedModel); err != nil {
+					http.Error(writer, "request adapter: "+err.Error(), http.StatusBadRequest)
+					return
+				}
+			}
 			native, routeErr := origins.route(body, adapter.desktop.Load(), request.Header.Get("X-TOFA-Launch") != "")
 			if routeErr == nil && request.Header.Get("X-TOFA-Launch") != "" {
 				var finish func()
@@ -235,7 +243,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 				return
 			}
 			titleRouted := false
-			if selectedModel != "" {
+			if desktop {
 				body, titleRouted, err = routeDesktopTitle(body)
 				if err != nil {
 					notice(err.Error())
@@ -254,7 +262,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 					}
 				}
 			}
-			if selectedModel != "" {
+			if desktop {
 				var payload struct {
 					Model          string          `json:"model"`
 					ClientMetadata json.RawMessage `json:"client_metadata"`
@@ -267,10 +275,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 				var review map[string]json.RawMessage
 				json.Unmarshal(body, &review)
 				_, _, _, isReview := approvalReviewFormat(review)
-				allowedMain := payload.Model == selectedModel
-				if route := adapter.desktop.Load(); route != nil {
-					allowedMain = route.mainModels[payload.Model]
-				}
+				_, mainErr := inventory.require("main", payload.Model)
 				message := ""
 				if isDesktopCompaction(payload.ClientMetadata) {
 					message = "automatic context compaction is unsupported; request was not sent upstream. Select a model with enough context or start a new conversation; the saved conversation history is retained."
@@ -280,13 +285,8 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 					message = "unsupported desktop approval review contract; request was not sent upstream"
 				} else if isReview && payload.Model != guardian {
 					message = "unsupported Guardian model; relaunch with the configured --guardian-model; request was not sent upstream"
-				} else if !allowedMain && !(payload.Model == guardian && isReview) && !titleRouted {
-					message = "unsupported model; request was not sent upstream"
-					if _, err := metadataFor(payload.Model); err == nil {
-						message = "Token Factory conversation model " + payload.Model + " is unavailable in this launch's project catalog; request was not sent upstream. Check project availability and relaunch to refresh the catalog, or explicitly select an available model."
-					} else {
-						message = "unsupported model: " + err.Error() + "; request was not sent upstream. Explicitly select an available model with compatible metadata; relaunch after catalog or launcher metadata updates."
-					}
+				} else if mainErr != nil && !(payload.Model == guardian && isReview) && !titleRouted {
+					message = "unsupported model: " + mainErr.Error() + "; request was not sent upstream. Explicitly select an available model."
 					if isDesktopTitle(payload.ClientMetadata) {
 						message = "automatic title generation is unavailable: the desktop requested an unsupported model; request was not sent upstream"
 					}
@@ -378,7 +378,7 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel, gua
 		}),
 	}
 	fmt.Fprintln(a.Out, "Route: per-launch Responses request adapter (assistant-history repair).")
-	if selectedModel != "" {
+	if desktop {
 		fmt.Fprintf(a.Out, "Naming: %s (automatic desktop titles; independent of main and Guardian; no fallback).\n", desktopNamingModel)
 		fmt.Fprintln(a.Out, "Automatic-title context, including native GPT context, is sent to Token Factory during this launch.")
 		fmt.Fprintln(a.Out, "Automatic title routing: recognized gpt-5.6-luna/gpt-6-luna thread_title requests use the naming model; tool-free; provider-default reasoning; native title schema retained. Native reasoning inclusion and cache hints are omitted. Other auxiliary requests remain unsupported.")

@@ -1,0 +1,17 @@
+id	codex	claude
+MiniMaxAI/MiniMax-M3	Ready	Ready
+MiniMaxAI/MiniMax-M3.1-Flash	Ready	Ready
+NousResearch/Hermes-4-405B	Ready	Ready
+Qwen/Qwen3-30B-A3B-Instruct-2507	Ready	Ready
+Qwen/Qwen3.8-27B	Ready	Ready
+deepseek-ai/DeepSeek-V4-Pro-0813	Ready	Ready
+deepseek-ai/DeepSeek-V4.1-Flash-1017-fast	Ready	Ready
+google/gemma-3-27b-it	Unavailable	Ready
+meta-models/muse-spark-open	Ready	Ready
+nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B	Ready	Ready
+nvidia/Nemotron-3.5-Super-VL	Ready	Ready
+nvidia/Nemotron-3_5-Lightning	Ready	Ready
+nvidia/nemotron-3-super-120b-a12b	Ready	Ready
+reflection/beam	Ready	Ready
+thinkingmachines/Inkling-2-Small	Ready	Ready
+zai-org/GLM-5.4	Ready	Ready

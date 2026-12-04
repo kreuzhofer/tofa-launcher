@@ -10,7 +10,6 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -81,8 +80,8 @@ func claudeEnvironment(overrides map[string]string) []string {
 }
 
 func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		return errors.New("experimental Claude CLI requires macOS arm64")
+	if reason := targetPlatformReason(ctx, "claude"); reason != "" {
+		return errors.New(reason)
 	}
 	options := flags("launch claude")
 	model := options.String("model", "", "")
@@ -129,22 +128,22 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if endpoint == "" {
 		endpoint = Endpoint
 	}
-	relay, err := prepareClaudeRelay(ctx, models)
+	inventory, err := resolveModelInventory(ctx, models, "claude", "relay", "")
 	if err != nil {
 		return err
 	}
-	defer relay.Close()
 	if *model == "" {
-		*model, err = a.pickMainModel(ctx, relay.Choices(), "Claude Code CLI", "Token Factory", "selected main model")
+		*model, err = a.pickMainModel(ctx, inventory.choices, "Claude Code CLI", "Token Factory", "selected main model")
 		if err != nil {
 			return err
 		}
 	}
-	selected, err := relay.Select(*model)
+	_, err = inventory.require("Claude", *model)
 	if err != nil {
 		return err
 	}
-	alias := selected.alias
+	metadata := inventory.registry.Models[*model]
+	alias := metadata.ClaudeAlias
 	child = append([]string{"--model", alias}, child...)
 	logDir := filepath.Join(s.Dir, "diagnostics", "claude")
 	if err = os.MkdirAll(logDir, 0700); err != nil {
@@ -157,7 +156,12 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	defer logFile.Close()
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, selected, logFile, "")
+	relay, err := prepareClaudeRelay()
+	if err != nil {
+		return err
+	}
+	defer relay.Close()
+	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, *model, inventory, logFile, "")
 	if err != nil {
 		return err
 	}

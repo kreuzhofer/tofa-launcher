@@ -32,11 +32,13 @@ path. The other remains in the recovery directory at `mutation/candidate`.
 Save both privately and reconcile their settings before moving the candidate
 out of the recovery directory and repeating the recovery command.
 
-Before forwarding a first turn, the gateway creates an empty private marker
-under the recovery directory using a hash of the Desktop session ID. These
-markers survive recovery so a later launch can decline a retry from an earlier
+Before forwarding a first turn, the gateway creates a private marker
+under the recovery directory using a hash of the Desktop session ID. The marker contains only the exact
+Token Factory model ID selected for that launch. These markers survive recovery so a later launch can decline a retry from an earlier
 session even if its first answer was interrupted. Open a new conversation after
-relaunching. Markers contain no message content or credentials. An unanswered turn from
+relaunching. If that model has since been disabled, the refusal includes the
+model ID and the reason. Older empty markers yield a generic refusal.
+An unanswered turn from
 a launcher version or deployment that never recorded a marker has the same
 request shape as a new chat. Start a new chat when moving from such a
 deployment.

@@ -183,7 +183,7 @@ func TestAdapterUsesGLMProviderReasoningDefaultWithoutChangingText(t *testing.T)
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, tc.model, "zai-org/GLM-5.3-Flash")
 			notices := strings.Count(output.String(), "GLM 5.3 thinking:")
 			if (tc.changed && notices != 1) || (!tc.changed && notices != 0) {
 				t.Errorf("unexpected reasoning notices: %d", notices)

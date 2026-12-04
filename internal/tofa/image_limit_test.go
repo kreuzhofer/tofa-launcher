@@ -36,7 +36,7 @@ func TestAdapterBoundsDeepSeekImageOutputWithOneNotice(t *testing.T) {
 		}
 		return nil
 	})
-	runAdapted(t, app)
+	runAdaptedSelection(t, app, "deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3-Flash")
 	if strings.Count(output.String(), "DeepSeek image output:") != 1 || !strings.Contains(output.String(), "32768") || !strings.Contains(output.String(), "reasoning and answer") {
 		t.Errorf("missing or repeated output-limit notice: %s", output.String())
 	}
@@ -98,7 +98,7 @@ func TestAdapterPreservesImageOutputContracts(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, tc.model, "zai-org/GLM-5.3-Flash")
 			if calls != 1 {
 				t.Errorf("unexpected upstream request count: %d", calls)
 			}

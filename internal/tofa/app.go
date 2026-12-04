@@ -32,6 +32,7 @@ type App struct {
 	RunClient             func(args, env []string) error
 	Prompt                func(label string, secret bool) (string, error)
 	Uninstall             func(purge bool) error
+	onboardingCatalog     *projectCatalog
 	evaluation            *evaluationObserver
 	nativeAccountRoute    bool
 	qualificationRequests int
@@ -42,7 +43,10 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa                                       Choose an app, then a main model
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
-  tofa models [--project-id ID]              List available models
+  tofa models [--project-id ID]              Compare readiness across all four launchers
+  tofa models --target TARGET                Explain model readiness for one launcher
+  tofa models --target codex-desktop [--guardian-model ID]  Show the selected pairing
+  tofa models --target codex --direct        Explain direct CLI readiness
   tofa launch claude [--model ID] [-- ARGS]
   tofa launch claude-desktop [--model ID]    Open Experimental Claude Desktop on macOS ARM64
   tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
@@ -93,6 +97,8 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 	if executable, err := os.Executable(); err == nil && filepath.Base(executable) == "tofa-desktop-engine" {
 		return runDesktopBridge(args)
 	}
+	invocation := *a
+	a = &invocation
 	if a.Out == nil {
 		a.Out = os.Stdout
 	}
@@ -168,36 +174,7 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		}
 		return a.login(s, args[2:])
 	case "models":
-		fs := flags("models")
-		project := fs.String("project-id", "", "")
-		if err := fs.Parse(args[1:]); err != nil {
-			return err
-		}
-		if fs.NArg() != 0 {
-			return errors.New("unexpected models argument")
-		}
-		c, key, err := s.Credentials()
-		if err != nil {
-			return err
-		}
-		if *project != "" {
-			c.ProjectID = *project
-		}
-		if !validText(c.ProjectID, 256) {
-			return errors.New("invalid project ID")
-		}
-		models, err := a.models(c.ProjectID, key)
-		if err != nil {
-			return err
-		}
-		fmt.Fprintln(a.Out, "MODEL\tCODEX COMPATIBILITY")
-		for _, m := range models {
-			fmt.Fprintln(a.Out, m.ID+"\tunverified")
-		}
-		if len(models) == 0 {
-			fmt.Fprintln(a.Out, "No models available for this project.")
-		}
-		return nil
+		return a.listModels(ctx, s, args[1:])
 	case "launch":
 		return a.launch(ctx, s, args[1:])
 	case "doctor":
@@ -343,37 +320,35 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 	if len(models) == 0 {
 		return errors.New("no models available in this project's catalog")
 	}
-	if *guardian != "" {
-		if err := validateAvailableRole(models, "Guardian", *guardian); err != nil {
-			return err
-		}
-	}
 	route := "adapted"
 	if *direct {
 		route = "direct"
 	}
-	if !modelSelected {
-		choices, err := mainModelChoices(models, "codex", route, *guardian)
-		if err != nil {
+	inventory, err := resolveModelInventory(ctx, models, "codex", route, *guardian)
+	if err != nil {
+		return err
+	}
+	if *guardian != "" {
+		if _, err := inventory.require("Guardian", *guardian); err != nil {
 			return err
 		}
-		*model, err = a.pickMainModel(ctx, choices, "Codex CLI", route, *guardian)
+	}
+	if !modelSelected {
+		*model, err = a.pickMainModel(ctx, inventory.choices, "Codex CLI", route, *guardian)
 		if err != nil {
 			return err
 		}
 	}
-	if err := validateAvailableRole(models, "main", *model); err != nil {
+	selected, err := inventory.require("main", *model)
+	if err != nil {
 		return err
 	}
 	child, err = childArgs(*model, c.ProjectID, Endpoint, extra)
 	if err != nil {
 		return err
 	}
-	status, err := selectionStatus("codex", route, *model, *guardian)
-	if err != nil {
-		return err
-	}
-	catalog, err := prepareModelCatalog(*model, *guardian)
+	status := selected.status
+	catalog, err := inventory.prepareModelCatalog(*model)
 	if err != nil {
 		return err
 	}
@@ -386,7 +361,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 				}
 			}
 		}()
-		fmt.Fprintln(a.Out, "Model metadata: bundled candidate catalog (provider snapshot 2026-09-23).")
+		fmt.Fprintln(a.Out, "Model metadata: reviewed Token Factory registry.")
 	}
 	run := func(ctx context.Context, args, env []string) error {
 		args = append(append([]string{}, runtimeArguments...), args...)
@@ -410,7 +385,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 		fmt.Fprintln(a.Out, "Route: direct Token Factory connection (--direct); no request adaptation.")
 		return run(ctx, child, childEnv(key))
 	}
-	adapter, err := a.startAdapter(ctx, c.ProjectID, key, "", "")
+	adapter, err := a.startAdapter(ctx, c.ProjectID, key, *model, inventory)
 	if err != nil {
 		return err
 	}

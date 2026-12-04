@@ -24,6 +24,16 @@ GLM = 'zai-org/GLM-5.3-Flash'
 DEEPSEEK = 'deepseek-ai/DeepSeek-V4.1-Flash'
 
 
+def reviewed_model_coverage():
+    directory = ROOT / 'internal/tofa/testdata'
+    rows = {}
+    for filename in ('model-audit-2026-12-03.tsv', 'model-coverage-2026-12-03.tsv'):
+        for line in (directory / filename).read_text().splitlines()[1:]:
+            model, codex, claude = line.split('\t')
+            rows[model] = (model, codex, claude)
+    return list(rows.values())
+
+
 class PickerFixture(unittest.TestCase):
     support_records = [
         dict(target='codex', route='adapted', main=KIMI, guardian=GLM),
@@ -462,6 +472,31 @@ class PickerTests(PickerFixture):
         self.finish()
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
 
+    def test_disabled_main_shows_maintainer_reason_only_on_matching_route(self):
+        registry_path = ROOT / 'internal/tofa/assets/model-registry.json'
+        registry = json.loads(registry_path.read_text())
+        registry['disables'] = [{'id': KIMI, 'target': 'codex', 'route': 'adapted',
+                                 'role': 'main', 'reason': 'Provider maintenance for adapted chat'}]
+        policy = self.home / 'registry.json'
+        policy.write_text(json.dumps(registry))
+        overlay = self.home / 'overlay.json'
+        overlay.write_text(json.dumps({'Replace': {str(registry_path): str(policy)}}))
+        binary = self.home / 'policy-launcher'
+        subprocess.run(['go', 'build', '-overlay', str(overlay), '-o', str(binary),
+                        './scripts/fixtures/picker_launcher'], cwd=ROOT, check=True)
+        self.start(['launch', 'codex'], binary=binary)
+        self.read_until('[ Ready 2 ]   Unavailable 2')
+        os.write(self.master, b'\tkimi')
+        self.wait_for_screen(lambda lines: any('Unavailable: Provider maintenance for adapted chat' in line for line in lines))
+        os.write(self.master, b'\r\x03')
+        self.finish(1)
+        self.assertFalse(self.marker.exists())
+        self.start(['launch', 'codex', '--direct'], binary=binary)
+        self.read_until('[ Ready 3 ]   Unavailable 1')
+        os.write(self.master, b'kimi\r')
+        self.finish()
+        self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
+
     def test_unavailable_view_explains_offscreen_models_without_launch(self):
         long_id = 'unknown/' + 'x' * 180
         self.models = [DEEPSEEK] + [f'unknown/model-{i:02}' for i in range(30)] + [long_id]
@@ -660,10 +695,31 @@ else:
         self.finish(1)
         self.assertFalse(self.marker.exists())
 
+    def test_frozen_codex_picker_membership_on_both_routes(self):
+        rows = reviewed_model_coverage()
+        self.models = [identity for identity, _, _ in rows]
+        for flags in ([], ['--direct']):
+            self.start(['launch', 'codex', *flags])
+            self.read_until('[ Ready 21 ]   Unavailable 4')
+            for view in ('Ready', 'Unavailable'):
+                if view == 'Unavailable':
+                    os.write(self.master, b'\t')
+                    self.read_until('[ Unavailable 4 ]')
+                for identity, state, _ in rows:
+                    if state == view:
+                        # Each redraw starts at the top and paints the complete screen.
+                        self.output = b''
+                        os.write(self.master, b'\x15' + identity.encode())
+                        self.wait_for_screen(lambda lines: any(x.strip() == 'Filter: ' + identity for x in lines)
+                                             and any(x.strip() == identity for x in lines))
+            os.write(self.master, b'\x03')
+            self.finish(1)
+            self.assertFalse(self.marker.exists())
+
     def test_all_blocked_rows_explain_reasons_without_prompt(self):
         self.models = ['outside/shortlist']
         self.start(['launch', 'codex', '--direct', '--allow-unverified'])
-        self.read_until('outside/shortlist [disabled: missing bundled model metadata]')
+        self.read_until('outside/shortlist [disabled: Awaiting model metadata]')
         self.read_until('no eligible main models')
         self.finish(1)
         self.assertFalse(self.marker.exists())

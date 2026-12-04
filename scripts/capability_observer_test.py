@@ -561,14 +561,15 @@ class BoundaryTests(unittest.TestCase):
         try:
             connection.request('POST', path, json.dumps(body),
                                {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'})
-            response = connection.getresponse()
-            payload = response.read()
-            self.assertEqual(response.status, status, payload)
-            # Rejections can reach the HTTP client while the request handler
-            # still holds the observer lock to commit its terminal state.
-            if status >= 400:
-                with observer.lock:
-                    return payload
+            # Keep the HTTP/1.0 socket readable after HTTPConnection consumes
+            # the Content-Length. A rejection can flush its body before stop()
+            # records its reason and shuts down the connection.
+            with connection.sock.makefile('rb') as completion:
+                response = connection.getresponse()
+                payload = response.read()
+                self.assertEqual(response.status, status, payload)
+                if status >= 400:
+                    self.assertEqual(completion.read(1), b'')
             return payload
         finally:
             connection.close()

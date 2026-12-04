@@ -106,8 +106,25 @@ func nativeMainRequest(body []byte, route *desktopRoute) (bool, error) {
 		return false, nil
 	}
 	service, exists := route.services[model]
+	// Main-only disables leave the configured Token Factory review role intact.
+	if model == route.inventory.guardian {
+		if _, _, _, review := approvalReviewFormat(payload); review {
+			return false, nil
+		}
+	}
+	// Routed histories carry only the selected slug. A newly discovered native
+	// descriptor cannot establish the previous destination of a saved TF turn.
+	if _, knownTF := route.inventory.registry.Models[model]; service == nativeInferenceService && knownTF {
+		if _, err := route.inventory.require("main", model); err != nil {
+			return false, fmt.Errorf("selected model is unavailable in this routed conversation: %w. The same ID is also in the native catalog. Explicitly select a different model to continue", err)
+		}
+	}
 	if !exists {
-		return false, errors.New("selected model is unavailable in this launch catalog; explicitly select an available model or relaunch to refresh the catalog")
+		_, err := route.inventory.require("main", model)
+		if err != nil {
+			return false, fmt.Errorf("selected model is unavailable in this launch catalog: %w; explicitly select an available model or relaunch to refresh the catalog", err)
+		}
+		return false, fmt.Errorf("selected model %s has no inference service in this launch catalog", model)
 	}
 	if service != nativeInferenceService && service != tokenFactoryService {
 		return false, errors.New("ambiguous destination service; relaunch to refresh the catalog")

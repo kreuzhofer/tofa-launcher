@@ -1,5 +1,6 @@
 """Public launcher against isolated Claude Desktop processes, profiles and upstream."""
 from concurrent.futures import ThreadPoolExecutor
+import fcntl
 import http.client
 import threading
 import json
@@ -13,7 +14,7 @@ import subprocess
 import sys
 import unittest
 
-from picker_test import GLM, KIMI, PickerFixture
+from picker_test import reviewed_model_coverage, GLM, KIMI, ROOT, PickerFixture
 
 
 @unittest.skipUnless(sys.platform == 'darwin' and platform.machine() == 'arm64', 'Apple Silicon Desktop')
@@ -48,6 +49,57 @@ class ClaudeDesktopLaunch(PickerFixture):
                                             'Content-Type': 'application/json'})
         with urllib.request.urlopen(request, timeout=5) as response:
             return response.read()
+
+    def test_both_pickers_match_frozen_project(self):
+        rows = reviewed_model_coverage()
+        self.models = [model for model, _, _ in rows]
+        cli = self.home / 'claude'
+        cli.write_text('#!/bin/sh\nexit 1\n')
+        cli.chmod(0o700)
+        for target in ('claude', 'claude-desktop'):
+            self.start(['launch', target])
+            self.read_until('[ Ready 24 ]   Unavailable 1')
+            for status in ('Ready', 'Unavailable'):
+                if status == 'Unavailable':
+                    os.write(self.master, b'\t')
+                ids = sorted(model for model, _, choice in rows if choice == status)
+                for index, model in enumerate(ids):
+                    if index:
+                        os.write(self.master, b'\x1b[B')
+                    self.wait_for_screen(lambda lines: model in [line.strip() for line in lines])
+            os.write(self.master, b'\x03')
+            self.finish(1)
+        self.assertFalse(any(body is not None for _, _, body in self.requests))
+
+    def test_scripted_desktop_selection_matches_frozen_project(self):
+        rows = reviewed_model_coverage()
+        self.models = [model for model, _, _ in rows]
+        self.running.touch()
+        for model, _, status in rows:
+            # Successful selection reaches the running-app handoff, before any
+            # profile mutation. Scripted launches require the user to quit it.
+            result = subprocess.run([self.binary, 'launch', 'claude-desktop', '--model', model],
+                                    stdin=subprocess.DEVNULL, capture_output=True, text=True, env=self.env)
+            if status == 'Ready':
+                self.assertIn('quit Claude Desktop', result.stderr, model)
+            else:
+                self.assertIn(model + ': Claude requires a reviewed relay definition', result.stderr)
+        self.assertEqual(len(self.requests), len(rows))
+        self.assertTrue(all(body is None for _, _, body in self.requests))
+
+    def test_reviewed_exact_id_translations_dispatch_to_the_selected_flavor(self):
+        for model in ('zai-org/GLM-5.4', 'deepseek-ai/DeepSeek-V4.1-Flash-1017-fast', 'google/gemma-3-27b-it'):
+            with self.subTest(model=model):
+                self.models = [model]
+                self.start(['launch', 'claude-desktop', '--model', model])
+                self.read_until('gateway ready')
+                profile = self.active_profile()
+                self.assertIn(model + ' (Token Factory)', profile['inferenceModels'][0]['labelOverride'])
+                prompt = [{'role': 'user', 'content': 'private prompt'}]
+                self.assertIn(b'message_stop', self.send(profile, prompt, session=str(uuid.uuid4())))
+                self.assertEqual(self.requests[-1][2]['model'], model)
+                self.running.unlink()
+                self.finish()
 
     def test_explicit_launch_streams_tool_and_followup_then_restores(self):
         self.start(['launch', 'claude-desktop', '--model', GLM])
@@ -89,10 +141,20 @@ class ClaudeDesktopLaunch(PickerFixture):
         self.assertIn(b'synthetic reply', self.send(first, prompt))
         self.process.kill()
         self.process.wait(timeout=5)
-        for _ in range(100):
-            if self.ordinary.read_bytes() == self.original and not self.running.exists():
-                break
-            time.sleep(.05)
+        # Restoration writes ordinary settings before the independent recovery
+        # process releases its lease. Wait for both before the next launch.
+        lease = self.home / 'Library/Application Support/TOFA/claude-desktop-recovery/lease'
+        with lease.open('rb') as file:
+            for _ in range(100):
+                if self.ordinary.read_bytes() == self.original and not self.running.exists():
+                    try:
+                        fcntl.flock(file, fcntl.LOCK_SH | fcntl.LOCK_NB)
+                        break
+                    except BlockingIOError:
+                        pass
+                time.sleep(.05)
+            else:
+                self.fail('Claude Desktop did not finish recovery and release its lease')
         self.assertEqual(self.ordinary.read_bytes(), self.original)
         self.assertFalse(self.running.exists())
         with self.assertRaises(urllib.error.URLError):

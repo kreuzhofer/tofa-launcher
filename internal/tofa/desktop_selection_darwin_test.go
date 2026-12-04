@@ -5,11 +5,14 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync/atomic"
 	"testing"
+
+	"github.com/kreuzhofer/tofa-launcher/internal/tofa"
 )
 
 func TestDesktopSupportedMainLaunchesWithoutExperimentalOptIn(t *testing.T) {
@@ -91,10 +94,11 @@ func TestDesktopRejectsInvalidSelectionBeforeStartingTarget(t *testing.T) {
 	}{
 		{name: "missing main", want: "explicit --model"},
 		{name: "unavailable main", main: "absent/model", want: "main model absent/model: not available"},
-		{name: "main metadata", main: "fixture-model", want: "main model fixture-model: missing bundled model metadata"},
+		{name: "main metadata", main: "fixture-model", want: "main model fixture-model: Awaiting model metadata"},
+		{name: "unreviewed Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "nvidia/Nemotron-3_5-Lightning"}, want: "Guardian model nvidia/Nemotron-3_5-Lightning: No reviewed eligibility for the Codex Guardian role"},
 		{name: "unavailable default", main: "moonshotai/Kimi-K3", catalog: `{"data":[{"id":"moonshotai/Kimi-K3"}]}`, want: "Guardian model zai-org/GLM-5.3-Flash: not available"},
 		{name: "unavailable override", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "absent/model"}, want: "Guardian model absent/model: not available"},
-		{name: "Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: missing bundled model metadata"},
+		{name: "Guardian metadata", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", "fixture-model"}, want: "Guardian model fixture-model: Awaiting model metadata"},
 		{name: "empty Guardian", main: "moonshotai/Kimi-K3", flags: []string{"--guardian-model", ""}, want: "valid model ID"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -321,5 +325,175 @@ func TestDesktopOrdinaryRecoveryGuidanceSupportsSelectedMain(t *testing.T) {
 		if err := app.Run(args); err != nil {
 			t.Fatalf("legacy owned provider refused: %v", err)
 		}
+	}
+}
+
+func TestDesktopFrozenProjectCatalogAndAdmission(t *testing.T) {
+	rows := reviewedModelCoverage(t)
+	var project []map[string]string
+	for _, row := range rows {
+		project = append(project, map[string]string{"id": row.ID})
+	}
+	bundle, capture := desktopFixture(t, "ignore")
+	app, out := adapterFixture(t, nil, nil)
+	var catalogRequests, dispatches atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/models" {
+			catalogRequests.Add(1)
+			json.NewEncoder(w).Encode(map[string]any{"data": project})
+			return
+		}
+		dispatches.Add(1)
+		io.WriteString(w, "ok")
+	}))
+	defer server.Close()
+	app.Endpoint = server.URL
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	if catalogRequests.Load() != 1 {
+		t.Errorf("fetched project %d times", catalogRequests.Load())
+	}
+	data, err := os.ReadFile(child.CatalogPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var catalog struct{ Models []struct{ Slug string } }
+	if err := json.Unmarshal(data, &catalog); err != nil {
+		t.Fatal(err)
+	}
+	present := map[string]bool{}
+	for _, entry := range catalog.Models {
+		present[entry.Slug] = true
+	}
+	if len(present) != 22 || !present["gpt-6-astra"] {
+		t.Errorf("expected 21 Token Factory mains and native descriptor: %v", present)
+	}
+	token := desktopInferenceToken(t, child)
+	for _, row := range rows {
+		ready := row.Codex == "Ready"
+		if present[row.ID] != ready {
+			t.Errorf("catalog mismatch for %s", row.ID)
+		}
+		before := dispatches.Load()
+		response := adapterRequest(t, child.Env["TOFA_DESKTOP_CONTEXT"], token, `{"model":"`+row.ID+`","input":[]}`)
+		body, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if ready && (response.StatusCode != 200 || dispatches.Load() != before+1) || !ready && (response.StatusCode != 400 || dispatches.Load() != before) {
+			t.Errorf("unexpected admission for %s: %d %s", row.ID, response.StatusCode, body)
+		}
+	}
+	stop()
+	if !strings.Contains(out.String(), "21 Ready, 4 Unavailable") || !strings.Contains(out.String(), "tofa models --target codex-desktop") || strings.Contains(out.String(), "Desktop model unavailable:") {
+		t.Errorf("unexpected readiness output: %s", out)
+	}
+}
+
+func TestScopedNamingDisableDeclinesOnlyAutomaticTitle(t *testing.T) {
+	tofa.SetTestModelDisables(t, `[{"id":"nvidia/Nemotron-3_5-Lightning","target":"codex-desktop","role":"naming","reason":"Naming temporarily unavailable"}]`)
+	bundle, capture := desktopFixture(t, "ignore")
+	var calls atomic.Int32
+	app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1); io.WriteString(w, "ok") }, nil)
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "nvidia/Nemotron-3_5-Lightning")
+	defer stop()
+	raw, err := os.ReadFile("testdata/desktop-luna6-title-request.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	endpoint, token := child.Env["TOFA_DESKTOP_CONTEXT"], desktopInferenceToken(t, child)
+	rejected := adapterRequest(t, endpoint, token, string(raw))
+	message, _ := io.ReadAll(rejected.Body)
+	rejected.Body.Close()
+	if rejected.StatusCode != 400 || !strings.Contains(string(message), "Naming temporarily unavailable") || calls.Load() != 0 {
+		t.Fatalf("title response %d %s; calls=%d", rejected.StatusCode, message, calls.Load())
+	}
+	accepted := adapterRequest(t, endpoint, token, `{"model":"nvidia/Nemotron-3_5-Lightning","input":[]}`)
+	accepted.Body.Close()
+	if accepted.StatusCode != 200 || calls.Load() != 1 {
+		t.Fatalf("main dispatch %d; calls=%d", accepted.StatusCode, calls.Load())
+	}
+}
+
+func TestUnavailableTokenFactorySlugCannotResumeOnNativeService(t *testing.T) {
+	tofa.SetTestModelDisables(t, `[{"id":"moonshotai/Kimi-K3","role":"main","reason":"Pending service repair"},{"id":"gpt-6-astra","reason":"Token Factory entry paused"}]`)
+	tofa.SetTestNamingMetadata(t, "function_calling", false)
+	bundle, capture := desktopFixture(t, "ignore")
+	catalog := `{"models":[{"slug":"moonshotai/Kimi-K3","display_name":"Native Kimi"},{"slug":"zai-org/GLM-5.4","display_name":"Native GLM"},{"slug":"nvidia/Nemotron-3_5-Lightning","display_name":"Native Lightning"},{"slug":"gpt-6-astra","display_name":"Astra"}]}`
+	if err := os.WriteFile(filepath.Join(bundle, "Contents/Resources/native-catalog.json"), []byte(catalog), 0600); err != nil {
+		t.Fatal(err)
+	}
+	var nativeCalls, tfCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { nativeCalls.Add(1) }))
+	defer server.Close()
+	app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { tfCalls.Add(1) }, nil)
+	nativeURL, err := url.Parse(server.URL)
+	if err != nil {
+		t.Fatal(err)
+	}
+	app.HTTP.Transport = nativeFixtureTransport{nativeURL, http.DefaultTransport}
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+	defer stop()
+	nativeDescriptors, err := os.ReadFile(child.CatalogPath)
+	if err != nil || !strings.Contains(string(nativeDescriptors), "Native Kimi (ChatGPT)") {
+		t.Fatal("native descriptor was lost", err)
+	}
+	token := desktopInferenceToken(t, child)
+	for _, tc := range []struct {
+		id     string
+		mixed  bool
+		status int
+		reason string
+	}{
+		{"moonshotai/Kimi-K3", true, 400, "Pending service repair"},
+		{"moonshotai/Kimi-K3", false, 400, "Pending service repair"},
+		{"zai-org/GLM-5.4", true, 400, "not available in this project's catalog"},
+		{"zai-org/GLM-5.4", false, 400, "not available in this project's catalog"},
+		{"nvidia/Nemotron-3_5-Lightning", true, 400, "incompatible model metadata"},
+		{"nvidia/Nemotron-3_5-Lightning", false, 400, "incompatible model metadata"},
+		{"gpt-6-astra", true, 200, ""},
+	} {
+		request, err := http.NewRequest("POST", child.Env["TOFA_DESKTOP_CONTEXT"]+"/responses", strings.NewReader(`{"model":"`+tc.id+`","stream":true,"input":[]}`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tc.mixed {
+			request.Header.Set("X-TOFA-Launch", token)
+			request.Header.Set("Authorization", "Bearer synthetic-native")
+		} else {
+			request.Header.Set("Authorization", "Bearer "+token)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		raw, _ := io.ReadAll(response.Body)
+		response.Body.Close()
+		if response.StatusCode != tc.status || tc.status == 400 && (!strings.Contains(string(raw), tc.reason) || !strings.Contains(string(raw), tc.id) || nativeCalls.Load() != 0 || tfCalls.Load() != 0) {
+			t.Errorf("model %s mixed=%t response %d %s; native=%d tf=%d", tc.id, tc.mixed, response.StatusCode, raw, nativeCalls.Load(), tfCalls.Load())
+		}
+	}
+	if nativeCalls.Load() != 1 || tfCalls.Load() != 0 {
+		t.Errorf("unexpected dispatch native=%d tf=%d", nativeCalls.Load(), tfCalls.Load())
+	}
+}
+
+func TestDesktopNamingRequiresCurrentReviewedRoleAndCapabilities(t *testing.T) {
+	for field, value := range map[string]any{"": nil, "codex_naming": false, "function_calling": false, "output_modalities": []string{"image"}} {
+		t.Run("revoked "+field, func(t *testing.T) {
+			tofa.SetTestNamingMetadata(t, field, value)
+			bundle, capture := desktopFixture(t, "ignore")
+			var calls atomic.Int32
+			app, _ := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) }, nil)
+			child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", "zai-org/GLM-5.3")
+			defer stop()
+			raw, err := os.ReadFile("testdata/desktop-luna6-title-request.json")
+			if err != nil {
+				t.Fatal(err)
+			}
+			response := adapterRequest(t, child.Env["TOFA_DESKTOP_CONTEXT"], desktopInferenceToken(t, child), string(raw))
+			body, _ := io.ReadAll(response.Body)
+			response.Body.Close()
+			if response.StatusCode != 400 || !strings.Contains(string(body), "naming model nvidia/Nemotron-3_5-Lightning") || calls.Load() != 0 {
+				t.Errorf("naming dispatched %d times, status %d: %s", calls.Load(), response.StatusCode, body)
+			}
+		})
 	}
 }

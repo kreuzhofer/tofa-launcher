@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
-	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -21,10 +20,8 @@ func (a *App) pickTargetClient(ctx context.Context) (string, error) {
 		{identity: "claude", name: "Claude Code CLI", description: "Terminal coding client using a Token Factory model."},
 		{identity: "claude-desktop", name: "Experimental Claude Desktop", description: "Unified composer using a Token Factory model."},
 	}
-	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
-		choices[3].disabled = "requires macOS arm64"
-		choices[2].disabled = "requires macOS arm64"
-		choices[1].disabled = "requires the tested macOS arm64 desktop application"
+	for i := range choices {
+		choices[i].disabled = targetPlatformReason(ctx, choices[i].identity)
 	}
 	return a.pick(ctx, pickerView{choices: choices, apps: true}, "", "", "")
 }

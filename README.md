@@ -245,6 +245,55 @@ This experimental route uses your Token Factory project for inference. Anthropic
 
 For headless output, use `tofa launch claude --model MODEL_ID -- --print "your prompt"`. The CLI also accepts the documented session and tool flags. TOFA prints a private diagnostics path on stderr for each launch. [Qualification, prerequisites and limitations](docs/research/claude-code-cli.md)
 
+## Preview provider metadata for maintainers
+
+Save the public feed and run the preview with its UTC retrieval date. The command
+prints a JSON comparison against the bundled registry.
+
+```sh
+curl -fsS https://tokenfactory.nebius.com/api/public/models_info -o models_info.json
+python3 scripts/preview_model_registry.py models_info.json --date "$(date -u +%F)"
+```
+
+For a later replay, supply the original retrieval date and the same registry
+revision (or `--registry PATH`). The SHA-256 digest identifies the exact feed
+bytes. Review additions, removals, changed capabilities, conflicts and unresolved
+fields by exact flavor ID before editing the shipping registry. A null capability
+marks an absent declaration. The preview reads provider facts only and writes to
+stdout. Eligibility, disables, client aliases and dated evaluation evidence
+remain under maintainer control.
+
+An eligible Codex main can serve as Guardian when its exact-ID record also
+sets `codex_guardian` to true. The December 3 review records the source facts
+and decisions for each changed model. [Per-launcher inventory diff](docs/research/model-registry-coverage-2026-12-03.md)
+
+### Disable a Token Factory model
+
+Maintainers can add an ordered `disables` array alongside `models` in
+`internal/tofa/assets/model-registry.json`. Every entry needs an exact provider
+ID and a user-readable reason. Omit the scope fields for a global disable.
+
+```json
+{
+  "id": "provider/model",
+  "target": "codex-desktop",
+  "route": "adapted",
+  "role": "main",
+  "reason": "The provider is repairing streaming for this model."
+}
+```
+
+The optional target is `codex`, `codex-desktop`, `claude`, or `claude-desktop`.
+Routes are `adapted`, `direct`, and `relay`. Roles are `main`, `guardian`, and
+`naming`. TOFA displays the first matching reason, including for previously
+verified models. The new policy takes effect on the next launch.
+
+A saved Codex Desktop conversation can identify its model by ID alone. If a
+new native catalog lists the same ID as a Token Factory model that has become
+unavailable, TOFA refuses the ambiguous routed turn and explains the cause. Select
+another available model explicitly to continue. Conversations using the
+ordinary native provider continue to use that provider.
+
 ## Try the local build
 
 Developers need Go 1.26 or newer. Users of a compiled artifact need no Go, Python,
@@ -256,6 +305,7 @@ go build -o tofa ./cmd/tofa
 ./tofa doctor
 ./tofa auth login
 ./tofa models
+./tofa models --target codex-desktop
 ./tofa launch codex --model '<catalog-model-id>'
 ```
 
@@ -286,7 +336,17 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 ./tofa auth logout
 ```
 
-In a terminal, run `tofa` and select **Codex CLI**, **Codex desktop** or **Claude Code CLI**. Each client then shows a model picker. Claude Code offers project models its bundled relay can translate for text and tool use. Tab shows unavailable models and their reasons. Fresh setup and its catalog authentication happen before app selection;
+Run `tofa models` to compare each authorized project ID across Codex CLI, Codex Desktop,
+Claude Code CLI and experimental Claude Desktop. Each cell reports Supported,
+Experimental or Unavailable. Use `--target codex`, `codex-desktop`, `claude` or
+`claude-desktop` for the reason and the route, platform and Guardian assumptions.
+Both views accept `--project-id ID`. The Codex columns use the adapted route and
+default Guardian. Use `tofa models --target codex --direct` for the native reviewer,
+or add `--guardian-model ID` to either adapted Codex target view.
+
+In a terminal, run `tofa` and select a launcher to open its model picker.
+Claude offers project models its bundled relay can translate for text and tool use.
+Tab shows unavailable models and their reasons. Fresh setup and its catalog authentication happen before app selection;
 with a saved login, catalog discovery happens after app selection;
 Escape/Ctrl-C cancels either stage. Desktop requires the [minimum compatible macOS ARM64 app and engine](docs/codex-desktop.md#compatibility).
 
@@ -439,15 +499,17 @@ Existing Codex
 skills, hooks and policy still apply. Web search is disabled for this unverified
 provider. `doctor` is local only and does not read a key or trigger inference.
 
-For the [five evaluation candidates](docs/evaluation/README.md#candidate-selection),
-a launch-scoped catalog supplies each model's provider-advertised context and
-input modalities, alongside the pinned Codex coding prompt. Optional Responses
-reasoning effort, summary and verbosity controls are omitted until their contracts
-are established. Catalog files are removed after launch; forced termination can
-leave a `tofa-model-catalog-*.json` file in the OS temporary directory. Unknown
-model IDs without bundled model-specific metadata fail explicitly. Both roles must appear in the current selected project's catalog.
-The bundled metadata remains the dated 2026-09-23 snapshot; availability is refreshed
-on every launch.
+Each Codex launch builds a temporary client catalog from the project’s authorized
+model IDs and TOFA’s reviewed registry. Each entry supplies the model’s context
+window and input modalities alongside the pinned Codex coding prompt. The launcher
+omits optional Responses reasoning effort, summary and verbosity controls until
+their contracts are established. Catalog files are removed after launch. Forced
+termination can leave a `tofa-model-catalog-*.json` file in the OS temporary directory.
+
+TOFA refreshes the project inventory for each launch. An unknown exact ID,
+including a newly introduced variant, appears as **Unavailable — Awaiting model
+metadata**. The dated evaluation records retain their original capabilities,
+prices and qualification evidence. [Evaluation candidates](docs/evaluation/README.md#candidate-selection)
 
 Adapted Codex CLI launches default to `zai-org/GLM-5.3-Flash` as Guardian, without a
 second prompt. Override it explicitly when needed:

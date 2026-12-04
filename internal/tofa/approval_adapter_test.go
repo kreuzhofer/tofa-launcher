@@ -64,7 +64,7 @@ func TestAdapterMovesGuardianGuidanceAndPreservesRequest(t *testing.T) {
 		}
 		return nil
 	})
-	runAdapted(t, app)
+	runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 	if calls != 2 || strings.Count(output.String(), "approval-review schema") != 1 {
 		t.Errorf("adaptation not announced once: %d %s", calls, output.String())
 	}
@@ -118,7 +118,7 @@ func TestAdapterPreservesDeveloperGuardianPolicy(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 			if calls != 1 {
 				t.Errorf("Guardian calls: got %d, want 1", calls)
 			}
@@ -157,7 +157,7 @@ func TestAdapterRejectsIncompleteDeveloperGuardianContract(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 		})
 	}
 }
@@ -188,12 +188,12 @@ func TestAdapterRejectsUnsupportedKimiConstrainedTools(t *testing.T) {
 			app, _ := adapterFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unsupported request reached upstream") }, func(endpoint, token string) error {
 				response := adapterRequest(t, endpoint, token, string(body))
 				raw, _ := io.ReadAll(response.Body)
-				if response.StatusCode != 400 || !strings.Contains(string(raw), "Kimi-K3 tools with json_schema are unsupported") {
+				if response.StatusCode != 400 || !strings.Contains(string(raw), "unsupported Guardian review contract") {
 					t.Errorf("missing local failure: %s %s", response.Status, raw)
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 		})
 	}
 }
@@ -201,7 +201,7 @@ func TestAdapterRejectsUnsupportedKimiConstrainedTools(t *testing.T) {
 func TestAdapterLeavesUnrelatedGenerationOptionsUnchanged(t *testing.T) {
 	for name, change := range map[string]func(map[string]any){
 		"tool calls disabled": func(p map[string]any) { p["tool_choice"] = "none" },
-		"other model":         func(p map[string]any) { p["model"] = "another/model" },
+		"other model":         func(p map[string]any) { p["model"] = "zai-org/GLM-5.3" },
 		"no tools":            func(p map[string]any) { delete(p, "tools") },
 		"empty tools":         func(p map[string]any) { p["tools"] = []any{} },
 		"plain text":          func(p map[string]any) { p["text"].(map[string]any)["format"] = map[string]any{"type": "text"} },
@@ -209,6 +209,10 @@ func TestAdapterLeavesUnrelatedGenerationOptionsUnchanged(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := jsonValue(t, []byte(guardianRequestFixture())).(map[string]any)
+			// This request tests ordinary generation settings independently of the
+			// reserved Guardian schema and inspection-tool contract.
+			p["tools"].([]any)[0].(map[string]any)["name"] = "lookup"
+			p["text"].(map[string]any)["format"].(map[string]any)["schema"] = map[string]any{"type": "string"}
 			change(p)
 			body, _ := json.Marshal(p)
 			app, out := adapterFixture(t, func(w http.ResponseWriter, r *http.Request) {
@@ -223,7 +227,8 @@ func TestAdapterLeavesUnrelatedGenerationOptionsUnchanged(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			model := p["model"].(string)
+			runAdaptedSelection(t, app, model, model)
 			if strings.Contains(out.String(), "approval-review schema") {
 				t.Error("announced unused adaptation")
 			}
@@ -252,7 +257,7 @@ func TestAdapterPreservesGuardianStreamsAndFailures(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 			if calls.Load() != 1 {
 				t.Errorf("adapter added retries: %d", calls.Load())
 			}
@@ -295,7 +300,7 @@ func TestAdapterCancelsGuardianStream(t *testing.T) {
 		}
 		return nil
 	})
-	runAdapted(t, app)
+	runAdaptedSelection(t, app, "moonshotai/Kimi-K3", "moonshotai/Kimi-K3")
 	if calls.Load() != 1 {
 		t.Fatal("cancelled review retried")
 	}

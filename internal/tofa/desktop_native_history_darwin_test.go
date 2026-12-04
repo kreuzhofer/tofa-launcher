@@ -18,6 +18,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/kreuzhofer/tofa-launcher/internal/tofa"
 )
 
 func TestDesktopNativeCandidateRegistersInactiveHistory(t *testing.T) {
@@ -342,33 +344,47 @@ func nativeHistoryAcrossLaunches(t *testing.T, fault string) {
 	if fault != "clean" {
 		return
 	}
-	// Previously valid selected models remain recorded when the next catalog
-	// omits them. Neither launch defaults nor native service are a fallback.
+	// Keep the authorized project and saved threads unchanged as a new release
+	// disables the previously selected model for the Desktop main role.
 	e, child, stop = launch("zai-org/GLM-5.3")
 	resume(mixedID, "tofa-native-router", "gpt-6-astra")
 	e.call("thread/settings/update", map[string]any{"threadId": mixedID, "model": "moonshotai/Kimi-K3"})
 	e.turnText(mixedID, "completed", "Select recorded TF model before it becomes unavailable")
 	e.close()
 	stop()
-	removeKimi.Store(true)
-	e, child, stop = launch("zai-org/GLM-5.3")
-	checkHistory()
-	for _, entry := range []struct{ id, provider string }{{mixedID, "tofa-native-router"}, {legacyID, "nebius-tofa"}} {
-		resume(entry.id, entry.provider, "moonshotai/Kimi-K3")
-		mu.Lock()
-		before := len(calls)
-		mu.Unlock()
-		result := historyTurn(t, e, entry.id, "Unavailable recorded model")
-		if result["status"] != "failed" || !strings.Contains(fmt.Sprint(result["error"]), "model") {
-			t.Fatalf("unavailable recorded model failed without explicit model error: %v", result)
-		}
-		mu.Lock()
-		after := len(calls)
-		mu.Unlock()
-		if before != after {
-			t.Fatal("unavailable recorded model fell back to inference")
+	checkUnavailable := func(reason string) {
+		t.Helper()
+		checkHistory()
+		for _, entry := range []struct{ id, provider string }{{mixedID, "tofa-native-router"}, {legacyID, "nebius-tofa"}} {
+			resume(entry.id, entry.provider, "moonshotai/Kimi-K3")
+			mu.Lock()
+			before := len(calls)
+			mu.Unlock()
+			result := historyTurn(t, e, entry.id, "Unavailable recorded model")
+			message := fmt.Sprint(result["error"])
+			if result["status"] != "failed" || !strings.Contains(message, "moonshotai/Kimi-K3") || !strings.Contains(message, reason) {
+				t.Fatalf("unavailable recorded model failed without its reason: %v", result)
+			}
+			mu.Lock()
+			after := len(calls)
+			mu.Unlock()
+			if before != after {
+				t.Fatal("unavailable recorded model fell back to inference")
+			}
 		}
 	}
+	removeKimi.Store(true)
+	e, child, stop = launch("zai-org/GLM-5.3")
+	checkUnavailable("not available in this project's catalog")
+	e.close()
+	stop()
+	removeKimi.Store(false)
+	tofa.SetTestModelDisables(t, `[{"id":"moonshotai/Kimi-K3","target":"codex-desktop","role":"main","reason":"Awaiting service repair"},{"id":"gpt-6-astra","reason":"Token Factory entry paused"}]`)
+	e, child, stop = launch("zai-org/GLM-5.3")
+	checkUnavailable("Awaiting service repair")
+	e.call("thread/settings/update", map[string]any{"threadId": mixedID, "model": "zai-org/GLM-5.3"})
+	e.turnText(mixedID, "completed", "Explicitly reselect on this thread")
+	checkHistory()
 	resume(nativeID, "openai", "gpt-6-astra")
 	e.turnText(nativeID, "completed", "Native stays available")
 	e.close()
@@ -381,7 +397,7 @@ func nativeHistoryAcrossLaunches(t *testing.T, fault string) {
 	e = openDesktopEngine(t, direct, "model_catalog_json="+strconv.Quote(catalogPath), "openai_base_url="+strconv.Quote(native.URL))
 	defer e.close()
 	checkHistory()
-	resume(mixedID, "tofa-native-router", "moonshotai/Kimi-K3")
+	resume(mixedID, "tofa-native-router", "zai-org/GLM-5.3")
 	mu.Lock()
 	before := len(calls)
 	mu.Unlock()

@@ -4,6 +4,7 @@ import (
 	_ "embed"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"slices"
 )
@@ -11,27 +12,70 @@ import (
 //go:embed assets/codex-prompt.md
 var codexPrompt string
 
-//go:embed assets/evaluation-candidates.json
-var candidateSnapshot []byte
+//go:embed assets/model-registry.json
+var registrySnapshot []byte
 
 type modelMetadata struct {
-	DisplayName string   `json:"display_name"`
-	Context     int      `json:"context_window"`
-	Modalities  []string `json:"input_modalities"`
-	Responses   bool     `json:"responses_api"`
-	Tools       bool     `json:"function_calling"`
+	CodexNaming              bool     `json:"codex_naming,omitempty"`
+	CodexGuardian            bool     `json:"codex_guardian,omitempty"`
+	ClaudeBundledTranslation bool     `json:"claude_bundled_translation,omitempty"`
+	DisplayName              string   `json:"display_name"`
+	Context                  int      `json:"context_window"`
+	Modalities               []string `json:"input_modalities"`
+	Outputs                  []string `json:"output_modalities,omitempty"`
+	ClaudeAlias              string   `json:"claude_alias,omitempty"`
+	Responses                bool     `json:"responses_api"`
+	Tools                    bool     `json:"function_calling"`
+}
+
+var errAwaitingMetadata = errors.New("Awaiting model metadata")
+
+type modelRegistry struct {
+	Disables []modelDisable           `json:"disables,omitempty"`
+	Models   map[string]modelMetadata `json:"models"`
+}
+
+func bundledModelRegistry() (modelRegistry, error) {
+	var registry modelRegistry
+	fields, err := routingObject(registrySnapshot)
+	if err != nil {
+		return registry, errors.New("invalid bundled model registry")
+	}
+	for key := range fields {
+		switch key {
+		case "models", "source", "disables":
+		default:
+			return registry, fmt.Errorf("unknown bundled model registry field %q", key)
+		}
+	}
+	if raw, ok := fields["disables"]; ok {
+		if err := json.Unmarshal(raw, &registry.Disables); err != nil || registry.Disables == nil {
+			return registry, errors.New("invalid bundled model disables")
+		}
+	}
+	if err := json.Unmarshal(fields["models"], &registry.Models); err != nil || registry.Models == nil {
+		return registry, errors.New("invalid bundled model registry")
+	}
+	for _, rule := range registry.Disables {
+		if err := rule.validate(); err != nil {
+			return registry, err
+		}
+	}
+	return registry, nil
 }
 
 func metadataFor(identity string) (modelMetadata, error) {
-	var snapshot struct {
-		Models map[string]modelMetadata `json:"models"`
+	registry, err := bundledModelRegistry()
+	if err != nil {
+		return modelMetadata{}, err
 	}
-	if err := json.Unmarshal(candidateSnapshot, &snapshot); err != nil {
-		return modelMetadata{}, errors.New("invalid bundled model metadata")
-	}
-	candidate, known := snapshot.Models[identity]
+	return registry.codexMetadata(identity)
+}
+
+func (registry modelRegistry) codexMetadata(identity string) (modelMetadata, error) {
+	candidate, known := registry.Models[identity]
 	if !known {
-		return candidate, errors.New("missing bundled model metadata")
+		return candidate, errAwaitingMetadata
 	}
 	if candidate.DisplayName == "" || candidate.Context <= 4096 || !slices.Contains(candidate.Modalities, "text") || !candidate.Responses || !candidate.Tools {
 		return candidate, errors.New("incompatible model metadata: Codex requires text input, Responses, function calling and a context window above 4096")
@@ -44,11 +88,8 @@ func metadataFor(identity string) (modelMetadata, error) {
 	return candidate, nil
 }
 
-func prepareModelCatalog(model, guardian string) (string, error) {
-	return prepareModelCatalogInDir(model, guardian, "")
-}
-
-func prepareModelCatalogInDir(model, guardian, dir string) (string, error) {
+func (inventory modelInventory) prepareModelCatalog(model string) (string, error) {
+	guardian := inventory.guardian
 	identities := []string{model}
 	if guardian != "" && guardian != model {
 		identities = append(identities, guardian)
@@ -59,17 +100,22 @@ func prepareModelCatalogInDir(model, guardian, dir string) (string, error) {
 		if identity == model {
 			reviewer = guardian
 		}
-		entry, err := modelCatalogEntry(identity, reviewer)
+		entry, err := inventory.registry.modelCatalogEntry(identity, reviewer)
 		if err != nil {
 			return "", err
 		}
+		if identity != model {
+			if _, err := inventory.require("main", identity); err != nil {
+				entry["visibility"] = "hide"
+			}
+		}
 		entries = append(entries, entry)
 	}
-	return writeModelCatalog(entries, dir)
+	return writeModelCatalog(entries, "")
 }
 
-func modelCatalogEntry(identity, guardian string) (map[string]any, error) {
-	candidate, err := metadataFor(identity)
+func (registry modelRegistry) modelCatalogEntry(identity, guardian string) (map[string]any, error) {
+	candidate, err := registry.codexMetadata(identity)
 	if err != nil {
 		return nil, err
 	}

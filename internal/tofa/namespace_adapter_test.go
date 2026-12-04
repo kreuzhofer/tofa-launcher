@@ -82,7 +82,7 @@ func TestNamespaceAdapterRoundTrip(t *testing.T) {
 					}
 					return nil
 				})
-				runAdapted(t, app)
+				runAdaptedSelection(t, app, model, "zai-org/GLM-5.3-Flash")
 				if round != 2 {
 					t.Fatal("follow-up not exercised")
 				}
@@ -229,7 +229,7 @@ func TestNamespaceAdapterPreservesGuardianCatalogAndResponse(t *testing.T) {
 				}
 				return nil
 			})
-			runAdapted(t, app)
+			runAdaptedSelection(t, app, model, model)
 		})
 	}
 }
