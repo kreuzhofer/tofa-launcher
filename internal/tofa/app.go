@@ -26,6 +26,7 @@ type App struct {
 	Dir     string
 	Vault   Vault
 	// Endpoint and HTTP exist for local protocol tests. The CLI never overrides the endpoint.
+	DiscoverDedicated     bool // Include the Token Factory control plane in catalog discovery.
 	Endpoint              string
 	HTTP                  *http.Client
 	Listen                func(network, address string) (net.Listener, error)
@@ -43,7 +44,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa                                       Choose an app, then a main model
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
-  tofa models [--project-id ID]              Compare readiness across all four launchers
+  tofa models [--project-id ID]              Compare launcher readiness and list dedicated endpoints
   tofa models --target TARGET                Explain model readiness for one launcher
   tofa models --target codex-desktop [--guardian-model ID]  Show the selected pairing
   tofa models --target codex --direct        Explain direct CLI readiness
@@ -343,7 +344,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 	if err != nil {
 		return err
 	}
-	child, err = childArgs(*model, c.ProjectID, Endpoint, extra)
+	child, err = childArgs(*model, c.ProjectID, inventory.modelEndpoint(*model, Endpoint), extra)
 	if err != nil {
 		return err
 	}

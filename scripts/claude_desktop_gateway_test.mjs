@@ -236,3 +236,16 @@ test('a later release explains a saved disabled model without admitting its tran
   assert.match(legacy.text,/Cannot verify the original model/);
   assert.equal(nextLaunch.calls.length,0);
 });
+
+for (const desktop of [true,false]) {
+  test(`dedicated ${desktop ? 'desktop' : 'CLI'} sends the routing key with the reviewed translator`, async t => {
+    const routingKey = 'dedicated/kimi-test';
+    const f = await fixture(t, undefined, {model:routingKey,translationModel:model,desktopSlot:desktop ? slot : null});
+    f.activate();
+    const response = await f.send({model:desktop ? slot : 'nebius-kimi-k3-1-pro',stream:true});
+    assert.equal(response.status,200);
+    assert.match(response.text,/synthetic-answer-marker/);
+    assert.equal(f.calls.length,1);
+    assert.equal(f.calls[0].body.model,routingKey);
+  });
+}

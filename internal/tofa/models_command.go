@@ -2,10 +2,12 @@ package tofa
 
 import (
 	"context"
+
 	"errors"
 	"fmt"
 	"io"
 	"slices"
+
 	"strings"
 )
 
@@ -54,7 +56,7 @@ func (a *App) listModels(ctx context.Context, s Store, args []string) error {
 	if !validText(c.ProjectID, 256) {
 		return errors.New("invalid project ID")
 	}
-	models, err := a.models(c.ProjectID, key)
+	models, err := a.projectModels(c.ProjectID, key, true)
 	if err != nil {
 		return err
 	}
@@ -65,7 +67,10 @@ func (a *App) listModels(ctx context.Context, s Store, args []string) error {
 		}
 		return printTargetInventory(a.Out, inventory)
 	}
-	return printModelMatrix(ctx, a.Out, models)
+	if err := printModelMatrix(ctx, a.Out, models); err != nil {
+		return err
+	}
+	return printDedicatedEndpoints(a.Out, models)
 }
 
 var inventoryTargets = []string{"codex", "codex-desktop", "claude", "claude-desktop"}

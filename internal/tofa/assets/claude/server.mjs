@@ -40,9 +40,9 @@ const lines = readline.createInterface({input: process.stdin});
 lines.once('close', () => process.exit(0));
 lines.once('line', start);
 function start(line) {
-  const {endpoint, project, key, token, model, metadata, desktopSlot, sessionDirectory, disabledMains = {}} = JSON.parse(line);
+  const {endpoint, project, key, token, model, translationModel = model, metadata, desktopSlot, sessionDirectory, disabledMains = {}} = JSON.parse(line);
   const alias = metadata.claude_alias;
-  const definition = translationFor(model, metadata);
+  const definition = translationFor(translationModel, metadata);
   if (Number(process.versions.node.split('.')[0]) < 22) throw Error('Node.js 22 required');
   const record = logger(model,desktopSlot);
   record({event:'start',model});
@@ -55,10 +55,11 @@ function start(line) {
   globalThis.fetch = async (url, init) => {
     const state = requests.getStore();
     if (!state || state.sent || String(url) !== route || init?.method !== 'POST' ||
-        JSON.parse(init.body).model !== model) throw Error('unsupported upstream request');
+        JSON.parse(init.body).model !== translationModel) throw Error('unsupported upstream request');
     state.sent = true;
     const began = Date.now();
-    const result = await send(upstream, {method: 'POST', redirect: 'error', body: init.body,
+    const wireBody = model === translationModel ? init.body : JSON.stringify({...JSON.parse(init.body), model});
+    const result = await send(upstream, {method: 'POST', redirect: 'error', body: wireBody,
       headers: {'Content-Type':'application/json', Authorization:'Bearer ' + key}, signal:init.signal});
     record({event:'upstream_headers',request:state.id,status:result.status,elapsed_ms:Date.now()-began,stream:JSON.parse(init.body).stream===true});
     if (!result.ok) {
