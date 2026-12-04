@@ -16,8 +16,9 @@ import (
 const Endpoint = "https://api.tokenfactory.nebius.com/v1"
 
 type Model struct {
-	ID            string `json:"id"`
-	ContextLength int    `json:"context_length,omitempty"`
+	Dedicated     *dedicatedEndpoint `json:"-"`
+	ID            string             `json:"id"`
+	ContextLength int                `json:"context_length,omitempty"`
 	Architecture  *struct {
 		Modality string `json:"modality"`
 	} `json:"architecture,omitempty"`
@@ -31,6 +32,9 @@ type projectCatalog struct {
 }
 
 func (a *App) models(project, key string) ([]Model, error) {
+	return a.projectModels(project, key, false)
+}
+func (a *App) projectModels(project, key string, strictDiscovery bool) ([]Model, error) {
 	if snapshot := a.onboardingCatalog; snapshot != nil && snapshot.project == project && snapshot.key == key {
 		a.onboardingCatalog = nil
 		return snapshot.models, nil
@@ -55,6 +59,16 @@ func (a *App) models(project, key string) ([]Model, error) {
 			models = append(models, m)
 			unique[m.ID] = true
 		}
+	}
+	if a.DiscoverDedicated {
+		deployments, err := a.dedicatedModels(project, key, unique)
+		if err != nil {
+			if strictDiscovery || len(models) == 0 {
+				return nil, err
+			}
+			fmt.Fprintf(a.Out, "Dedicated endpoints unavailable: %v. Showing the public model catalog.\n", err)
+		}
+		models = append(models, deployments...)
 	}
 	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
 	return models, nil

@@ -39,6 +39,7 @@ func TestModelMatrixShowsEachProjectIDAcrossAllFourTargets(t *testing.T) {
 	defer server.Close()
 	app, out := adapterFixture(t, nil, nil)
 	app.Endpoint = server.URL
+	app.DiscoverDedicated = true
 	if err := app.Run([]string{"models", "--project-id", "audit-project"}); err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +55,7 @@ func TestModelMatrixShowsEachProjectIDAcrossAllFourTargets(t *testing.T) {
 	if !slices.Equal(strings.Split(lines[0], "\t"), headers) {
 		t.Fatalf("wrong matrix header: %s", lines[0])
 	}
-	if len(lines) != len(rows)+1 {
+	if len(lines) != len(rows)+2 {
 		t.Fatalf("expected %d project rows, got %d", len(rows), len(lines)-1)
 	}
 	byID := map[string][]string{}
@@ -105,6 +106,7 @@ func TestModelMatrixSurfacesFailedProjectLookup(t *testing.T) {
 	defer server.Close()
 	app, out := adapterFixture(t, nil, nil)
 	app.Endpoint = server.URL
+	app.DiscoverDedicated = true
 	if err := app.Run([]string{"models"}); err == nil || !strings.Contains(err.Error(), "HTTP 503") || out.Len() != 0 {
 		t.Fatalf("expected lookup error before matrix: err=%v, output=%s", err, out)
 	}
@@ -144,6 +146,7 @@ func TestDedicatedInventoryReportsMalformedOrUnavailableEndpointList(t *testing.
 			defer server.Close()
 			app, out := adapterFixture(t, nil, nil)
 			app.Endpoint = server.URL
+			app.DiscoverDedicated = true
 			err := app.Run([]string{"models"})
 			if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(out.String(), "\x1b") {
 				t.Fatalf("output %q, err %v", out.String(), err)

@@ -16,7 +16,7 @@ import (
 var version = "dev-prototype"
 
 func main() {
-	app := tofa.App{Version: version, Uninstall: uninstall}
+	app := tofa.App{Version: version, Uninstall: uninstall, DiscoverDedicated: true}
 	if err := app.Run(os.Args[1:]); err != nil {
 		var exit *exec.ExitError
 		if errors.As(err, &exit) {

@@ -9,6 +9,7 @@ import (
 )
 
 type modelInventory struct {
+	dedicated               map[string]*dedicatedEndpoint
 	registry                modelRegistry
 	target, route, guardian string
 	choices                 []pickerChoice
@@ -25,6 +26,7 @@ func resolveModelInventory(ctx context.Context, models []Model, target, route, g
 		return inventory, err
 	}
 	inventory.registry = registry
+	inventory.dedicated = make(map[string]*dedicatedEndpoint)
 	if target == "codex-desktop" {
 		inventory.namingUnavailable = registry.desktopNamingUnavailable(models)
 		if reason := registry.disableReason(desktopNamingModel, target, route, "naming"); reason != "" {
@@ -36,6 +38,10 @@ func resolveModelInventory(ctx context.Context, models []Model, target, route, g
 		return inventory, err
 	}
 	for _, model := range models {
+		if ep := model.Dedicated; ep != nil {
+			inventory.dedicated[model.ID] = ep
+			registry.Models[model.ID] = ep.metadata(registry)
+		}
 		var choice pickerChoice
 		if isClaudeTarget(target) {
 			choice = registry.claudeChoice(model)
@@ -55,6 +61,15 @@ func resolveModelInventory(ctx context.Context, models []Model, target, route, g
 				guardianChoice.disabled = reason
 			}
 			inventory.guardians[model.ID] = guardianChoice
+		}
+		if ep := model.Dedicated; ep != nil {
+			choice.name = ep.displayName()
+			if why := ep.unavailable(); why != "" {
+				choice.disabled = why
+			}
+			if why := registry.disableReason(ep.templateBase, target, route, "main"); why != "" {
+				choice.disabled = why
+			}
 		}
 		if reason := registry.disableReason(model.ID, target, route, "main"); reason != "" {
 			choice.disabled = reason

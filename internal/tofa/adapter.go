@@ -83,7 +83,10 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel stri
 		Rewrite: func(request *httputil.ProxyRequest) {
 			target := *upstream
 			request.Out.URL = &target
-			request.Out.Host = upstream.Host
+			if host, ok := request.In.Context().Value(dedicatedHostKey{}).(string); ok {
+				target.Host = host
+			}
+			request.Out.Host = target.Host
 			request.Out.Header = make(http.Header)
 			request.Out.Header.Set("Authorization", "Bearer "+key)
 			request.Out.Header.Set("Content-Type", "application/json")
@@ -371,6 +374,17 @@ func (a *App) startAdapter(ctx context.Context, project, key, selectedModel stri
 					defer noticeMu.Unlock()
 					fmt.Fprintln(a.Out, "Request adapter: translating native namespace functions to provider flat tools; native call identities and approval enforcement retained.")
 				})
+			}
+			var wireModel struct{ Model string }
+			if len(inventory.dedicated) > 0 {
+				if err := json.Unmarshal(body, &wireModel); err != nil {
+					http.Error(writer, "invalid model payload", http.StatusBadRequest)
+					return
+				}
+				if ep := inventory.dedicated[wireModel.Model]; ep != nil {
+					regional, _ := url.Parse(ep.baseURL())
+					request = request.WithContext(context.WithValue(request.Context(), dedicatedHostKey{}, regional.Host))
+				}
 			}
 			request.Body = io.NopCloser(bytes.NewReader(body))
 			request.ContentLength = int64(len(body))

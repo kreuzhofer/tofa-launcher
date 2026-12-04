@@ -26,6 +26,7 @@ type App struct {
 	Dir     string
 	Vault   Vault
 	// Endpoint and HTTP exist for local protocol tests. The CLI never overrides the endpoint.
+	DiscoverDedicated     bool // Include the Token Factory control plane in catalog discovery.
 	Endpoint              string
 	HTTP                  *http.Client
 	Listen                func(network, address string) (net.Listener, error)
@@ -343,7 +344,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 	if err != nil {
 		return err
 	}
-	child, err = childArgs(*model, c.ProjectID, Endpoint, extra)
+	child, err = childArgs(*model, c.ProjectID, inventory.modelEndpoint(*model, Endpoint), extra)
 	if err != nil {
 		return err
 	}

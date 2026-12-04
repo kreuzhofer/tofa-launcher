@@ -125,7 +125,10 @@ func (r *claudeRelayRuntime) Start(ctx context.Context, endpoint, project, key s
 			<-exited
 		}
 	}()
-	config := map[string]any{"endpoint": endpoint, "project": project, "key": key, "token": token, "model": model, "metadata": inventory.registry.Models[model]}
+	config := map[string]any{"endpoint": inventory.modelEndpoint(model, endpoint), "project": project, "key": key, "token": token, "model": model, "metadata": inventory.registry.Models[model]}
+	if ep := inventory.dedicated[model]; ep != nil {
+		config["translationModel"] = ep.templateBase
+	}
 	if desktopSessionDir != "" {
 		disabled := make(map[string]string)
 		for _, rule := range inventory.registry.Disables {
