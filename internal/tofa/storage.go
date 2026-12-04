@@ -38,14 +38,21 @@ type Vault interface {
 
 type NativeVault struct{}
 
+func vaultAccessError(message string) error {
+	if runtime.GOOS == "darwin" {
+		return errors.New(message + "; if the Keychain is locked, run security unlock-keychain in your terminal and retry")
+	}
+	return errors.New(message)
+}
+
 func (NativeVault) Set(ref, key string) error {
 	if err := keyring.Set(Service, ref, key); err != nil {
-		return errors.New("credential store write failed")
+		return vaultAccessError("credential store write failed")
 	}
 	// The macOS security interactive command can exit successfully after an error.
 	stored, err := keyring.Get(Service, ref)
 	if err != nil || stored != key {
-		return errors.New("credential store did not confirm the saved key")
+		return vaultAccessError("credential store did not confirm the saved key")
 	}
 	return nil
 }

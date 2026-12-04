@@ -172,7 +172,7 @@ func (a *App) RunContext(ctx context.Context, args []string) error {
 		if args[1] != "login" {
 			return errors.New("use tofa auth login or tofa auth logout")
 		}
-		return a.login(s, args[2:])
+		return a.login(ctx, s, args[2:])
 	case "models":
 		return a.listModels(ctx, s, args[1:])
 	case "launch":
