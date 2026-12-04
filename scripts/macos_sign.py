@@ -23,6 +23,18 @@ def notarize(archive, keychain_args):
     print(f"Apple accepted submission {receipt['id']}")
 
 
+def verify_hosted_identity(fingerprint, keychain):
+    certificates = subprocess.check_output(
+        ['security', 'find-certificate', '-a', '-Z', keychain], text=True)
+    if ('SHA-1 HASH: ' + fingerprint.upper()) not in certificates.upper().splitlines():
+        raise ValueError('Imported signing certificate does not match the configured fingerprint')
+    identities = subprocess.check_output(
+        ['security', 'find-identity', '-v', '-p', 'codesigning', keychain], text=True)
+    if not any(len(fields) >= 2 and fields[1].upper() == fingerprint.upper()
+               for fields in (line.split() for line in identities.splitlines())):
+        raise ValueError('Imported certificate matches but is not a valid signing identity; check the key pair, expiry and issuer chain')
+
+
 def sign(version, source, output):
     release_version(version)
     verify_bundle(source, version)
@@ -37,6 +49,8 @@ def sign(version, source, output):
         raise ValueError("Expected the SHA-1 fingerprint of a Developer ID Application certificate")
     keychain = os.environ.get('TOFA_SIGNING_KEYCHAIN')
     keychain_args = ['--keychain', keychain] if keychain else []
+    if keychain:
+        verify_hosted_identity(identity, keychain)
     with tempfile.TemporaryDirectory(dir=output.parent) as tmp:
         stage = Path(tmp) / 'candidate'
         shutil.copytree(source, stage)
