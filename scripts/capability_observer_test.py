@@ -568,7 +568,9 @@ class BoundaryTests(unittest.TestCase):
                 response = connection.getresponse()
                 payload = response.read()
                 self.assertEqual(response.status, status, payload)
-                if status >= 400:
+                # A 401 rejects before reading the body or changing observer
+                # state. Closing with unread input can reset the socket.
+                if status >= 400 and status != 401:
                     self.assertEqual(completion.read(1), b'')
             return payload
         finally:
