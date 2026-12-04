@@ -1,6 +1,7 @@
 package tofa
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"sort"
+	"strings"
 	"time"
 )
 
@@ -33,41 +35,9 @@ func (a *App) models(project, key string) ([]Model, error) {
 		a.onboardingCatalog = nil
 		return snapshot.models, nil
 	}
-	endpoint := a.Endpoint
-	if endpoint == "" {
-		endpoint = Endpoint
-	}
-	u, err := url.Parse(endpoint + "/models")
-	if err != nil {
-		return nil, errors.New("invalid endpoint")
-	}
-	q := u.Query()
-	q.Set("ai_project_id", project)
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequest(http.MethodGet, u.String(), nil)
+	body, err := a.catalogGET(context.Background(), "models", "model catalog", project, key)
 	if err != nil {
 		return nil, err
-	}
-	req.Header.Set("Authorization", "Bearer "+key)
-	client := a.HTTP
-	if client == nil {
-		client = &http.Client{Timeout: 20 * time.Second}
-	}
-	// Never carry a saved key across a redirect, even on the same host.
-	copyClient := *client
-	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
-	res, err := copyClient.Do(req)
-	if err != nil {
-		return nil, errors.New("model catalog connection failed; check network and endpoint availability")
-	}
-	defer res.Body.Close()
-	if res.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("model catalog returned HTTP %d; check API key, project ID and service availability", res.StatusCode)
-	}
-	const max = 4 << 20
-	body, err := io.ReadAll(io.LimitReader(res.Body, max+1))
-	if err != nil || len(body) > max {
-		return nil, errors.New("model catalog unreadable or too large")
 	}
 	var result struct {
 		Data []Model `json:"data"`
@@ -88,4 +58,47 @@ func (a *App) models(project, key string) ([]Model, error) {
 	}
 	sort.Slice(models, func(i, j int) bool { return models[i].ID < models[j].ID })
 	return models, nil
+}
+
+func (a *App) catalogGET(ctx context.Context, path, label, project, key string) ([]byte, error) {
+	endpoint := a.Endpoint
+	if endpoint == "" {
+		endpoint = Endpoint
+	}
+	u, err := url.Parse(strings.TrimRight(endpoint, "/") + "/")
+	if err != nil {
+		return nil, errors.New("invalid endpoint")
+	}
+	u = u.ResolveReference(&url.URL{Path: path})
+	q := u.Query()
+	if project != "" {
+		q.Set("ai_project_id", project)
+	}
+	u.RawQuery = q.Encode()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Authorization", "Bearer "+key)
+	client := a.HTTP
+	if client == nil {
+		client = &http.Client{Timeout: 20 * time.Second}
+	}
+	// Never carry a saved key across a redirect, even on the same host.
+	copyClient := *client
+	copyClient.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	res, err := copyClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("%s connection failed; check network and endpoint availability", label)
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("%s returned HTTP %d; check API key, project ID and service availability", label, res.StatusCode)
+	}
+	const max = 4 << 20
+	body, err := io.ReadAll(io.LimitReader(res.Body, max+1))
+	if err != nil || len(body) > max {
+		return nil, fmt.Errorf("%s unreadable or too large", label)
+	}
+	return body, nil
 }

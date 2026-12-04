@@ -2,11 +2,14 @@ package tofa
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"slices"
+	"sort"
 	"strings"
+	"unicode"
 )
 
 func (a *App) listModels(ctx context.Context, s Store, args []string) error {
@@ -65,7 +68,10 @@ func (a *App) listModels(ctx context.Context, s Store, args []string) error {
 		}
 		return printTargetInventory(a.Out, inventory)
 	}
-	return printModelMatrix(ctx, a.Out, models)
+	if err := printModelMatrix(ctx, a.Out, models); err != nil {
+		return err
+	}
+	return a.listDedicatedEndpoints(ctx, c.ProjectID, key)
 }
 
 var inventoryTargets = []string{"codex", "codex-desktop", "claude", "claude-desktop"}
@@ -103,5 +109,49 @@ func printModelMatrix(ctx context.Context, out io.Writer, models []Model) error 
 		fmt.Fprintln(&table, "No models available for this project.")
 	}
 	_, err := io.WriteString(out, table.String())
+	return err
+}
+
+type dedicatedEndpoint struct {
+	Name       string
+	ModelName  string `json:"model_name"`
+	RoutingKey string `json:"routing_key"`
+	Region     string
+	Deployment struct{ Status, Readiness string }
+}
+
+func (a *App) listDedicatedEndpoints(ctx context.Context, project, key string) error {
+	body, err := a.catalogGET(ctx, "/v0/dedicated_endpoints", "dedicated endpoint inventory", project, key)
+	if err != nil {
+		return err
+	}
+	var result struct{ Data []dedicatedEndpoint }
+	if json.Unmarshal(body, &result) != nil || result.Data == nil {
+		return errors.New("invalid dedicated endpoint inventory response")
+	}
+	if len(result.Data) == 0 {
+		_, err := fmt.Fprintln(a.Out, "\nNo dedicated endpoints in this project.")
+		return err
+	}
+	sort.Slice(result.Data, func(i, j int) bool { return result.Data[i].RoutingKey < result.Data[j].RoutingKey })
+	var table strings.Builder
+	table.WriteString("\nDedicated endpoints (inventory only)\nNAME\tBASE MODEL\tROUTING KEY\tREGION\tSTATUS\tREADINESS\n")
+	for _, ep := range result.Data {
+		if !validText(ep.RoutingKey, 512) {
+			return errors.New("invalid dedicated endpoint routing key")
+		}
+		fields := []string{ep.Name, ep.ModelName, ep.RoutingKey, ep.Region, ep.Deployment.Status, ep.Deployment.Readiness}
+		for i, field := range fields {
+			if field == "" {
+				fields[i] = "unknown"
+				continue
+			}
+			if strings.IndexFunc(field, func(r rune) bool { return !unicode.IsPrint(r) }) >= 0 {
+				return errors.New("invalid text in dedicated endpoint inventory")
+			}
+		}
+		fmt.Fprintln(&table, strings.Join(fields, "\t"))
+	}
+	_, err = io.WriteString(a.Out, table.String())
 	return err
 }

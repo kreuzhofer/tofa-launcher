@@ -43,7 +43,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa                                       Choose an app, then a main model
   tofa auth login [--storage keyring|file]   Save API key and project ID
   tofa auth logout                          Remove locally saved credentials
-  tofa models [--project-id ID]              Compare readiness across all four launchers
+  tofa models [--project-id ID]              Compare launcher readiness and list dedicated endpoints
   tofa models --target TARGET                Explain model readiness for one launcher
   tofa models --target codex-desktop [--guardian-model ID]  Show the selected pairing
   tofa models --target codex --direct        Explain direct CLI readiness

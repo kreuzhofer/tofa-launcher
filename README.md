@@ -336,6 +336,8 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 ./tofa auth logout
 ```
 
+The unfiltered `tofa models` command also lists dedicated deployments, including stopped endpoints, with their base model, routing key, region, status and readiness. These entries are informational. Per-target compatibility and launch selection apply to the model catalog.
+
 Run `tofa models` to compare each authorized project ID across Codex CLI, Codex Desktop,
 Claude Code CLI and experimental Claude Desktop. Each cell reports Supported,
 Experimental or Unavailable. Use `--target codex`, `codex-desktop`, `claude` or
