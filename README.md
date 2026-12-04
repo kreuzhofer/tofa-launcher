@@ -551,7 +551,11 @@ for the provider snapshot and remaining gaps.
 - Windows: `%LOCALAPPDATA%\tofa\config.yml`.
 - Fresh logins prefer macOS Keychain, Windows Credential Manager, or Linux Secret
   Service. A read-only lookup of a fresh probe reference checks availability; it
-  does not save a test credential. The vault may request access or unlocking.
+  does not save a test credential. On macOS, interactive Keychain login from the
+  desktop user's terminal asks macOS to unlock the default Keychain first. Enter
+  the Keychain password in the macOS dialog, then the Token Factory API key at
+  the TOFA prompt. Cancelling the unlock stops login. Over SSH, unlock a locked
+  Keychain in the terminal with `security unlock-keychain`, then retry login.
 - Automatic file storage is selected only when the vault facility is confirmed
   absent or unsupported (for example, D-Bus reports no Secret Service, the macOS
   keychain helper is missing, or the keyring library does not support the platform).

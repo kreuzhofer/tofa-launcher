@@ -2,6 +2,7 @@ package tofa_test
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -450,4 +451,64 @@ func (v *sabotageVault) Set(ref, key string) error {
 		return err
 	}
 	return os.Mkdir(v.path, 0700)
+}
+
+type loginUnlockVault struct {
+	*vault
+	err      error
+	attempts int
+}
+
+func (v *loginUnlockVault) PrepareLogin(context.Context) error {
+	v.attempts++
+	return v.err
+}
+
+func TestLoginUnlocksBeforeRequestingCredentials(t *testing.T) {
+	for _, tc := range []struct {
+		name, saved, requested string
+		cancel                 bool
+		attempts               int
+	}{
+		{"fresh", "", "", false, 1},
+		{"explicit keyring", "", "keyring", false, 1},
+		{"cancel saved keyring", "keyring", "", true, 1},
+		{"explicit file", "", "file", false, 0},
+		{"saved file", "file", "", false, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := &loginUnlockVault{vault: &vault{values: map[string]string{}}}
+			store := tofa.Store{Dir: t.TempDir(), Vault: v}
+			if tc.saved != "" {
+				if err := store.Login("old", "old-key", tc.saved); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if tc.cancel {
+				v.err = errors.New("unlock cancelled")
+			}
+			var output bytes.Buffer
+			app := tofa.App{Dir: store.Dir, Vault: v, Out: &output, Prompt: func(_ string, secret bool) (string, error) {
+				if tc.cancel || v.attempts != tc.attempts {
+					t.Fatal("unexpected credential prompt")
+				}
+				if secret {
+					return "new-key", nil
+				}
+				return "new-project", nil
+			}}
+			args := []string{"auth", "login"}
+			if tc.requested != "" {
+				args = append(args, "--storage", tc.requested)
+			}
+			err := app.Run(args)
+			if !errors.Is(err, v.err) || v.attempts != tc.attempts {
+				t.Fatalf("login: %v, unlock attempts %d", err, v.attempts)
+			}
+			_, key, err := store.Credentials()
+			if err != nil || (tc.cancel && key != "old-key") || (!tc.cancel && key != "new-key") {
+				t.Fatal("unexpected saved credentials")
+			}
+		})
+	}
 }

@@ -44,7 +44,7 @@ func (a *App) onboard(ctx context.Context, s Store, project string) error {
 	if _, err := fmt.Fprintln(a.Out, "First-use setup: connect to Nebius Token Factory."); err != nil {
 		return err
 	}
-	if err := a.login(s, nil); err != nil {
+	if err := a.login(ctx, s, nil); err != nil {
 		return err
 	}
 	c, key, err := s.Credentials()
@@ -66,7 +66,7 @@ func (a *App) onboard(ctx context.Context, s Store, project string) error {
 	return err
 }
 
-func (a *App) login(s Store, args []string) error {
+func (a *App) login(ctx context.Context, s Store, args []string) error {
 	fs := flags("auth login")
 	backend := fs.String("storage", "", "")
 	if err := fs.Parse(args); err != nil {
@@ -86,6 +86,15 @@ func (a *App) login(s Store, args []string) error {
 			return err
 		}
 		*backend = c.Backend
+	}
+	if *backend == "" || *backend == "keyring" {
+		if preparer, ok := s.Vault.(interface{ PrepareLogin(context.Context) error }); ok {
+			if err := preparer.PrepareLogin(ctx); err != nil {
+				return err
+			}
+		}
+	}
+	if !explicit {
 		if *backend == "" {
 			*backend = "keyring"
 			probe, ok := a.Vault.(interface{ Availability() error })
@@ -98,7 +107,7 @@ func (a *App) login(s Store, args []string) error {
 					return err
 				}
 			} else if err != nil {
-				return errors.New("cannot determine credential vault availability; check the vault is unlocked and access is allowed, or explicitly choose --storage file")
+				return vaultAccessError("cannot determine credential vault availability; check the vault is unlocked and access is allowed, or explicitly choose --storage file")
 			}
 		} else {
 			if _, err := fmt.Fprintf(a.Out, "Reusing saved %s storage choice.\n", *backend); err != nil {
