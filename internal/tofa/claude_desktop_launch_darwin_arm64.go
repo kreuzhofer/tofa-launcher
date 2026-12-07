@@ -71,8 +71,8 @@ func claudeDesktopBundle(ctx context.Context) (string, error) {
 
 func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (result error) {
 	opts := flags("launch claude-desktop")
-	model := opts.String("model", "", "")
-	if err := opts.Parse(args); err != nil {
+	model, project, err := parseClaudeSelection(opts, args)
+	if err != nil {
 		return err
 	}
 	if opts.NArg() != 0 {
@@ -98,7 +98,7 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if err = step("startup"); err != nil {
 		return err
 	}
-	if *model == "" && !terminal {
+	if model == "" && !terminal {
 		return errors.New("noninteractive Claude Desktop launch requires --model ID")
 	}
 	bundle, err := claudeDesktopBundle(ctx)
@@ -111,12 +111,15 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if err = step("selection"); err != nil {
 		return err
 	}
-	if err = a.onboard(ctx, s, ""); err != nil {
+	if err = a.onboard(ctx, s, project); err != nil {
 		return err
 	}
 	conf, key, err := s.Credentials()
 	if err != nil {
 		return err
+	}
+	if project != "" {
+		conf.ProjectID = project
 	}
 	models, err := a.models(conf.ProjectID, key)
 	if err != nil {
@@ -126,17 +129,17 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 	if err != nil {
 		return err
 	}
-	if *model == "" {
-		*model, err = a.pickMainModel(ctx, inventory.choices, "Experimental Claude Desktop", "Token Factory", "selected main model")
+	if model == "" {
+		model, err = a.pickMainModel(ctx, inventory.choices, "Experimental Claude Desktop", "Token Factory", "selected main model")
 		if err != nil {
 			return err
 		}
 	}
-	_, err = inventory.require("Claude", *model)
+	_, err = inventory.require("Claude", model)
 	if err != nil {
 		return err
 	}
-	admitted = *model
+	admitted = model
 	if err = step("restart_handoff"); err != nil {
 		return err
 	}
@@ -178,7 +181,7 @@ func (a *App) launchClaudeDesktop(ctx context.Context, s Store, args []string) (
 		return err
 	}
 	defer relay.Close()
-	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, *model, inventory, log, profile.dir)
+	gateway, err := relay.Start(ctx, endpoint, conf.ProjectID, key, model, inventory, log, profile.dir)
 	if err != nil {
 		return err
 	}

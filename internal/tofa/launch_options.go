@@ -90,3 +90,26 @@ func parseLaunchOptions(target string, args []string) (launchOptions, error) {
 	}
 	return o, nil
 }
+
+func parseClaudeSelection(fs *flag.FlagSet, args []string) (string, string, error) {
+	model := fs.String("model", "", "")
+	project := fs.String("project-id", "", "")
+	fs.Bool("allow-unverified", false, "") // Compatibility with older launch scripts.
+	if err := fs.Parse(args); err != nil {
+		return "", "", err
+	}
+	var err error
+	fs.Visit(func(f *flag.Flag) {
+		switch f.Name {
+		case "model":
+			if !validText(*model, 512) {
+				err = errors.New("specify a valid --model ID; see tofa models")
+			}
+		case "project-id":
+			if !validText(*project, 256) {
+				err = errors.New("invalid project ID")
+			}
+		}
+	})
+	return *model, *project, err
+}
