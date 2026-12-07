@@ -48,7 +48,7 @@ func TestUnknownLaunchTargetNamesAvailableClients(t *testing.T) {
 
 func TestClaudeSelectionOptions(t *testing.T) {
 	fs := flags("launch claude")
-	model, project, err := parseClaudeSelection(fs, []string{"--model", "test/model", "--project-id", "another-project", "--allow-unverified", "--", "--print", "hello"})
+	model, project, err := parseClaudeSelection(fs, []string{"--model", "test/model", "--project-id", "another-project", "--", "--print", "hello"})
 	if err != nil || model != "test/model" || project != "another-project" || len(fs.Args()) != 2 {
 		t.Fatal(model, project, fs.Args(), err)
 	}
@@ -64,6 +64,20 @@ func TestCodexUnavailableReasonIdentifiesMissingProtocol(t *testing.T) {
 		_, err := metadataFor(id)
 		if err == nil || !strings.Contains(err.Error(), "missing Responses API support") {
 			t.Errorf("%s: %v", id, err)
+		}
+	}
+}
+
+func TestRemovedUnverifiedFlag(t *testing.T) {
+	for _, target := range append([]string{""}, inventoryTargets...) {
+		var err error
+		if isClaudeTarget(target) {
+			_, _, err = parseClaudeSelection(flags(target), []string{"--allow-unverified"})
+		} else {
+			_, err = parseLaunchOptions(target, []string{"--allow-unverified"})
+		}
+		if err == nil || !strings.Contains(err.Error(), "flag provided but not defined") {
+			t.Errorf("%q accepted removed flag or returned wrong error: %v", target, err)
 		}
 	}
 }

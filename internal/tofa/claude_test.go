@@ -184,7 +184,7 @@ func TestClaudeRejectsRoutingOverrides(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("first qualified platform")
 	}
-	for _, args := range [][]string{{"--model", ""}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "--settings", "untrusted.json"}} {
+	for _, args := range [][]string{{"--model", ""}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--", "--settings", "untrusted.json"}} {
 		app := tofa.App{Dir: t.TempDir(), Out: io.Discard}
 		err := app.Run(append([]string{"launch", "claude"}, args...))
 		if err == nil || !strings.Contains(err.Error(), "Claude") {
@@ -243,7 +243,7 @@ func TestClaudePolicyConflictStopsBeforePrompt(t *testing.T) {
 	t.Setenv("TOFA_TEST_ARGS", record)
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	app := tofa.App{Dir: dir, Vault: v, Out: io.Discard, Endpoint: server.URL}
-	err := app.Run([]string{"launch", "claude", "--model", "moonshotai/Kimi-K3.1-Pro", "--allow-unverified", "--", "user-content-fixture"})
+	err := app.Run([]string{"launch", "claude", "--model", "moonshotai/Kimi-K3.1-Pro", "--", "user-content-fixture"})
 	if err == nil || !strings.Contains(err.Error(), "effective") {
 		t.Errorf("expected effective settings refusal, got %v", err)
 	}

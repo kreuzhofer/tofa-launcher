@@ -120,7 +120,7 @@ class InstalledCapabilityTests(unittest.TestCase):
             config = run / 'observer.json'
             save(config, dict(version=1, endpoint=observer.url, secret=observer.secret, seconds=limits['seconds']))
             command = [str(launcher), 'launch', 'codex', '--model', 'moonshotai/Kimi-K3',
-                       '--guardian-model', 'zai-org/GLM-5.3-Flash', '--allow-unverified',
+                       '--guardian-model', 'zai-org/GLM-5.3-Flash',
                        '--evaluation-observer', str(config), '--', '--sandbox', 'workspace-write',
                        'exec', '--ephemeral', '--skip-git-repo-check', '--json', '-']
             process = subprocess.Popen(command, cwd=workspace, env=env, start_new_session=True,

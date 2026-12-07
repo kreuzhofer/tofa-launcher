@@ -338,6 +338,8 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 
 The unfiltered `tofa models` command also lists dedicated deployments, including stopped endpoints, with their base model, routing key, region, status and readiness. The model picker and `--model` accept the exact routing key for an enabled, serving deployment with compatible template and reviewed model metadata. Dedicated main models are Experimental. TOFA routes their inference to the deployment region. The adapted Codex Guardian and desktop naming model keep their own routes. Stopped or incompatible deployments appear under Unavailable.
 
+If an older launch script passes `--allow-unverified`, remove that argument. Select an eligible Experimental model in the picker or pass its ID with `--model`.
+
 Run `tofa models` to compare each authorized project ID across Codex CLI, Codex Desktop,
 Claude Code CLI and experimental Claude Desktop. Each cell reports Supported,
 Experimental or Unavailable. Use `--target codex`, `codex-desktop`, `claude` or

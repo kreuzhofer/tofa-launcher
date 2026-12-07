@@ -48,7 +48,7 @@ func TestRealChildReceivesScopedEnvironmentAndExitStatus(t *testing.T) {
 	defer server.Close()
 	var out bytes.Buffer
 	app := tofa.App{Dir: dir, Vault: v, Out: &out, Endpoint: server.URL, HTTP: server.Client()}
-	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--direct", "--", "hello"})
+	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--direct", "--", "hello"})
 	exit, ok := err.(*exec.ExitError)
 	if !ok || exit.ExitCode() != 23 {
 		t.Fatalf("lost child exit code: %v", err)
@@ -95,7 +95,7 @@ func TestUnixLaunchSignalsStopChildAndAdapter(t *testing.T) {
 			}
 			return listener, err
 		}
-		if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err == nil {
+		if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"}); err == nil {
 			t.Fatal("signal cancellation returned success")
 		}
 		connection, err := net.DialTimeout("tcp", address, time.Second)

@@ -109,7 +109,7 @@ func TestDesktopRejectsInvalidSelectionBeforeStartingTarget(t *testing.T) {
 				defer server.Close()
 				app.Endpoint = server.URL
 			}
-			args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", tc.main, "--allow-unverified"}, tc.flags...)
+			args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", tc.main}, tc.flags...)
 			if err := app.Run(args); err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("want %q, got %v", tc.want, err)
 			}
@@ -300,7 +300,7 @@ func desktopRecordedMainRoundTrip(t *testing.T, recorded string) {
 func TestDesktopOrdinaryRecoveryGuidanceSupportsSelectedMain(t *testing.T) {
 	bundle, _ := desktopFixture(t, "normal")
 	app, _ := adapterFixture(t, nil, nil)
-	args := []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "deepseek-ai/DeepSeek-V4.1-Flash", "--allow-unverified"}
+	args := []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "deepseek-ai/DeepSeek-V4.1-Flash"}
 	if err := app.Run(args); err != nil {
 		t.Fatal(err)
 	}

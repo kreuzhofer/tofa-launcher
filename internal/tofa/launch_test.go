@@ -45,13 +45,13 @@ func TestExplicitUnverifiedLaunchScopesOnlyChild(t *testing.T) {
 	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--direct", "--project-id", "override"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--direct", "--project-id", "override", "--", "hello"}); err != nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--direct", "--project-id", "override", "--", "hello"}); err != nil {
 		t.Fatal(err)
 	}
 	if calls != 2 {
 		t.Fatal("incorrect child count")
 	}
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--", "-c", "model_provider=evil"}); err == nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--", "-c", "model_provider=evil"}); err == nil {
 		t.Fatal("accepted routing override")
 	}
 	c, _, err := s.Credentials()

@@ -16,7 +16,7 @@ import (
 )
 
 func TestOmittedMainRequiresExplicitModelWithoutTerminal(t *testing.T) {
-	for _, args := range [][]string{nil, {"--allow-unverified"}, {"launch", "codex", "--allow-unverified"}} {
+	for _, args := range [][]string{nil, {"launch", "codex"}} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			app, _ := adapterFixture(t, nil, nil)
 			path := filepath.Join(app.Dir, "config.yml")
@@ -64,7 +64,7 @@ func TestExplicitLaunchDefaultsToGLMGuardian(t *testing.T) {
 		return nil
 	}
 	app.Prompt = func(string, bool) (string, error) { t.Fatal("explicit launch must not prompt"); return "", nil }
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	status := "Status: experimental"
@@ -101,7 +101,7 @@ func TestExplicitSelectionRejectsInvalidModelsBeforeLaunch(t *testing.T) {
 				app.Endpoint = server.URL
 			}
 			app.RunClient = func([]string, []string) error { t.Fatal("invalid selection launched"); return nil }
-			args := append([]string{"launch", "codex", "--model", test.main, "--allow-unverified"}, test.flags...)
+			args := append([]string{"launch", "codex", "--model", test.main}, test.flags...)
 			if err := app.Run(args); err == nil || !strings.Contains(err.Error(), test.want) {
 				t.Fatalf("want %q, got %v", test.want, err)
 			}
@@ -137,7 +137,7 @@ func TestDirectLaunchPreservesNativeReviewerAndApprovalPolicy(t *testing.T) {
 		}
 		return nil
 	}
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--direct", "--allow-unverified", "--", "--ask-for-approval", "on-request"}); err != nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--direct", "--", "--ask-for-approval", "on-request"}); err != nil {
 		t.Fatal(err)
 	}
 	if !launched || !strings.Contains(out.String(), "Guardian: native reviewer selection") || !strings.Contains(out.String(), "Route: direct") || !strings.Contains(out.String(), "Status: experimental") {

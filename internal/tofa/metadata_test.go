@@ -68,7 +68,7 @@ func TestKimiLaunchUsesScopedProviderMetadata(t *testing.T) {
 				}
 				return runner(args, env)
 			}
-			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 			if !errors.Is(err, clientError) {
 				t.Fatalf("lost client result: %v", err)
 			}
@@ -133,7 +133,7 @@ func TestEvaluationPairUsesScopedMetadataAndCleansUp(t *testing.T) {
 					}
 					return clientError
 				}
-				if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", flag, guardian}); !errors.Is(err, clientError) {
+				if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", flag, guardian}); !errors.Is(err, clientError) {
 					t.Fatalf("lost client result: %v", err)
 				}
 				if _, err := os.Stat(path); !os.IsNotExist(err) {
@@ -154,7 +154,7 @@ func TestKimiCatalogCreationFailurePreventsLaunch(t *testing.T) {
 	for _, name := range []string{"TMPDIR", "TMP", "TEMP"} {
 		t.Setenv(name, missing)
 	}
-	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "could not create launch model catalog") {
 		t.Fatalf("missing explicit catalog failure: %v", err)
 	}
@@ -180,7 +180,7 @@ func TestInvalidEvaluationRolesPreventClientLaunch(t *testing.T) {
 			defer server.Close()
 			app.Endpoint = server.URL
 			app.RunClient = func(args, env []string) error { t.Fatal("invalid pair launched client"); return nil }
-			args := []string{"launch", "codex", "--model", test.main, "--evaluation-guardian-model", test.guardian, "--allow-unverified"}
+			args := []string{"launch", "codex", "--model", test.main, "--evaluation-guardian-model", test.guardian}
 			if test.direct {
 				args = append(args, "--direct")
 			}
@@ -251,7 +251,7 @@ func TestCandidateLaunchUsesOwnScopedMetadata(t *testing.T) {
 				}
 				return nil
 			}
-			if err := app.Run([]string{"launch", "codex", "--model", candidate.id, "--allow-unverified"}); err != nil {
+			if err := app.Run([]string{"launch", "codex", "--model", candidate.id}); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := os.Stat(path); !os.IsNotExist(err) {

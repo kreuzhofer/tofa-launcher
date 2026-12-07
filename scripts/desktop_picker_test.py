@@ -93,7 +93,7 @@ class DesktopPickerTests(PickerFixture):
         self.stop_desktop(child)
 
     def test_cancel_restores_terminal_without_desktop_startup(self):
-        self.start(['--allow-unverified'])
+        self.start([])
         self.read_until('Enter confirms')
         os.write(self.master, b'\x03')
         self.finish(1)
@@ -150,7 +150,7 @@ class DesktopPickerTests(PickerFixture):
         self.finish(1)
 
     def test_disabled_metadata_cannot_be_confirmed(self):
-        self.start(['--allow-unverified'])
+        self.start([])
         self.read_until('Enter confirms')
         os.write(self.master, b'\t\r')
         self.read_until('Awaiting model metadata')
@@ -171,7 +171,7 @@ class DesktopPickerTests(PickerFixture):
         ]:
             with self.subTest(want=want, flags=flags):
                 self.models, self.catalog_status = models, status
-                self.start(['--allow-unverified', *flags])
+                self.start(flags)
                 self.read_until(want)
                 self.finish(1)
                 self.assertNotIn(b'Enter confirms', self.output)
@@ -236,7 +236,7 @@ class DesktopPickerTests(PickerFixture):
         self.assert_no_start()
 
     def test_noninteractive_omission_ignores_saved_preference(self):
-        result = subprocess.run([str(self.binary), 'launch', 'codex-desktop', '--allow-unverified'],
+        result = subprocess.run([str(self.binary), 'launch', 'codex-desktop'],
                                 input='', capture_output=True, text=True, env=self.env, timeout=5)
         self.assertEqual(result.returncode, 1)
         self.assertIn('tofa launch codex-desktop --model ID', result.stderr)
@@ -246,19 +246,19 @@ class DesktopPickerTests(PickerFixture):
     def test_cancellation_and_output_failure_restore_terminal(self):
         for key in (b'\x1b', b'\x03', b'\x04'):
             with self.subTest(key=key):
-                self.start(['--allow-unverified'])
+                self.start([])
                 self.read_until('Enter confirms')
                 os.write(self.master, key)
                 self.finish(1)
                 self.assert_no_start()
         self.env['FIXTURE_OUTPUT_FAILURE'] = '1'
-        self.start(['--allow-unverified'])
+        self.start([])
         self.read_until('synthetic terminal output failure')
         self.finish(1)
         self.assert_no_start()
 
     def test_failure_after_confirmation_restores_terminal(self):
-        self.start(['--allow-unverified', '--app-bundle', str(self.home / 'missing.app')])
+        self.start(['--app-bundle', str(self.home / 'missing.app')])
         self.read_until('Enter confirms')
         os.write(self.master, b'\r')
         self.read_until('incompatible desktop bundle')
@@ -266,7 +266,7 @@ class DesktopPickerTests(PickerFixture):
         self.assert_no_start()
 
     def test_explicit_main_bypasses_picker_with_guardian_override(self):
-        self.start(['--model', DEEPSEEK, '--guardian-model', KIMI, '--allow-unverified'])
+        self.start(['--model', DEEPSEEK, '--guardian-model', KIMI])
         child = self.launched()
         self.assertNotIn(b'Enter confirms', self.output)
         self.read_until('Main: ' + DEEPSEEK)
@@ -327,7 +327,7 @@ class DesktopPickerTests(PickerFixture):
         self.models = [main, KIMI, GLM]
         flags = []
         if guardian != GLM:
-            flags += ['--guardian-model', guardian, '--allow-unverified']
+            flags += ['--guardian-model', guardian]
         self.start(flags)
         self.read_until('Enter confirms')
         # Exercise both arrow directions, then filter the intended main.
@@ -438,7 +438,7 @@ class DesktopPickerTests(PickerFixture):
             urllib.request.urlopen(child['env']['TOFA_DESKTOP_CONTEXT'], timeout=1)
 
     def test_arrows_confirm_selected_main_at_desktop_boundary(self):
-        self.start(['--allow-unverified'])
+        self.start([])
         output = self.read_until('Enter confirms')
         self.assertIn('Codex desktop', output)
         self.assertIn('Unavailable 1', output)

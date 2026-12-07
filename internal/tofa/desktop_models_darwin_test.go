@@ -22,7 +22,7 @@ func TestDesktopCatalogOffersAllEligibleModelsRegardlessOfDefault(t *testing.T) 
 		t.Run(main, func(t *testing.T) {
 			bundle, capture := desktopFixture(t, "ignore")
 			app, output := adapterFixture(t, nil, nil)
-			child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", main, "--allow-unverified=false")
+			child, stop := liveDesktopFixture(t, app, bundle, capture, "--model", main)
 			data, err := os.ReadFile(child.CatalogPath)
 			if err != nil {
 				t.Fatal(err)
@@ -329,7 +329,7 @@ func TestDesktopBundledEngineSwitchesAndResumesConversationModels(t *testing.T) 
 	}, nil)
 	const initial = "deepseek-ai/DeepSeek-V4.1-Flash"
 	const selected = "zai-org/GLM-5.3-Flash"
-	child, stop := liveDesktopFixture(t, app, bundle, capture, "--evaluation-observer", legacyProxyObserver(t), "--model", initial, "--allow-unverified=false")
+	child, stop := liveDesktopFixture(t, app, bundle, capture, "--evaluation-observer", legacyProxyObserver(t), "--model", initial)
 	e := openDesktopEngine(t, child)
 	start := e.call("thread/start", map[string]any{"cwd": child.Cwd, "approvalPolicy": "never", "sandbox": "read-only"})
 	id := start["thread"].(map[string]any)["id"].(string)
@@ -349,7 +349,7 @@ func TestDesktopBundledEngineSwitchesAndResumesConversationModels(t *testing.T) 
 	if err := os.Remove(capture); err != nil {
 		t.Fatal(err)
 	}
-	child, stop = liveDesktopFixture(t, app, bundle, capture, "--evaluation-observer", legacyProxyObserver(t), "--model", "zai-org/GLM-5.3", "--allow-unverified=false")
+	child, stop = liveDesktopFixture(t, app, bundle, capture, "--evaluation-observer", legacyProxyObserver(t), "--model", "zai-org/GLM-5.3")
 	e = openDesktopEngine(t, child)
 	resumed := e.call("thread/resume", map[string]any{"threadId": id, "model": nil, "modelProvider": nil})
 	if resumed["model"] != selected || resumed["modelProvider"] != "nebius-tofa" {

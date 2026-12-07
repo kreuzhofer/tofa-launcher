@@ -25,7 +25,6 @@ func parseLaunchOptions(target string, args []string) (launchOptions, error) {
 	fs.StringVar(&o.model, "model", "", "")
 	fs.StringVar(&o.guardian, "guardian-model", "", "")
 	fs.StringVar(&o.project, "project-id", "", "")
-	fs.Bool("allow-unverified", false, "") // Accepted for older scripts.
 	fs.StringVar(&o.evaluation, "evaluation-observer", "", "")
 	if target != "codex-desktop" {
 		fs.StringVar(&o.guardian, "evaluation-guardian-model", "", "")
@@ -94,7 +93,6 @@ func parseLaunchOptions(target string, args []string) (launchOptions, error) {
 func parseClaudeSelection(fs *flag.FlagSet, args []string) (string, string, error) {
 	model := fs.String("model", "", "")
 	project := fs.String("project-id", "", "")
-	fs.Bool("allow-unverified", false, "") // Compatibility with older launch scripts.
 	if err := fs.Parse(args); err != nil {
 		return "", "", err
 	}

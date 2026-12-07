@@ -176,7 +176,7 @@ func TestInstalledCodexToolAndContinuationThroughAdapter(t *testing.T) {
 		{"--ask-for-approval", "never", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--json", "Run the synthetic fixture tool and reply."},
 		{"exec", "resume", "--last", "--skip-git-repo-check", "--json", "Continue the fixture conversation."},
 	} {
-		args := append([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--"}, extra...)
+		args := append([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--"}, extra...)
 		if err := app.Run(args); err != nil {
 			t.Fatal(err)
 		}
@@ -390,7 +390,7 @@ func TestInstalledCodexApprovalReviewThroughAdapter(t *testing.T) {
 				clientOutput, err = command.CombinedOutput()
 				return err
 			}
-			args := []string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"}
+			args := []string{"launch", "codex", "--model", "moonshotai/Kimi-K3"}
 			if test.guardian != "" {
 				args = append(args, "--guardian-model", test.guardian)
 			}
