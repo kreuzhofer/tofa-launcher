@@ -184,11 +184,17 @@ func TestClaudeRejectsRoutingOverrides(t *testing.T) {
 	if runtime.GOOS != "darwin" || runtime.GOARCH != "arm64" {
 		t.Skip("first qualified platform")
 	}
-	for _, args := range [][]string{{"--model", ""}, {"--model", "moonshotai/Kimi-K3.1-Pro", "--", "--settings", "untrusted.json"}} {
+	for _, test := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"--model", ""}, "specify a valid --model ID"},
+		{[]string{"--model", "moonshotai/Kimi-K3.1-Pro", "--", "--settings", "untrusted.json"}, "unsupported Claude CLI argument"},
+	} {
 		app := tofa.App{Dir: t.TempDir(), Out: io.Discard}
-		err := app.Run(append([]string{"launch", "claude"}, args...))
-		if err == nil || !strings.Contains(err.Error(), "Claude") {
-			t.Fatalf("expected early Claude option error, got %v", err)
+		err := app.Run(append([]string{"launch", "claude"}, test.args...))
+		if err == nil || !strings.Contains(err.Error(), test.want) {
+			t.Errorf("args %q: expected %q, got %v", test.args, test.want, err)
 		}
 	}
 }
