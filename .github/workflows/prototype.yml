@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest, windows-11-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -41,6 +41,9 @@ jobs:
       # The macOS lifecycle fixtures share one Go package and exceeded the
       # default 10-minute package timeout on hosted runners.
       - run: go test -race -timeout=15m ./...
+        if: matrix.os != 'windows-11-arm'
+      - run: go test -timeout=15m ./...
+        if: matrix.os == 'windows-11-arm'
       - run: go vet ./...
       - run: python3 scripts/install_test.py
         if: runner.os != 'Windows'
@@ -130,6 +133,14 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: ./scripts/windows_lifecycle_resolution_test.ps1 -PythonExecutable (python -c 'import sys; print(sys.executable)')
+      - name: Native Windows release CLI checks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python scripts/windows_candidate_test.py
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $arch = @{X64='amd64'; ARM64='arm64'}[$env:RUNNER_ARCH]
+          python scripts/windows_cli_smoke.py --binary "dist/tofa_${env:VERSION}_windows_$arch.exe" --sums dist/SHA256SUMS --version $env:VERSION
       - name: Native Windows candidate installation lifecycle
         if: runner.os == 'Windows'
         shell: pwsh
@@ -138,7 +149,7 @@ jobs:
         if: failure() && runner.os == 'Windows'
         uses: actions/upload-artifact@v4
         with:
-          name: windows-lifecycle-diagnostics-${{ github.run_id }}-${{ github.run_attempt }}
+          name: windows-lifecycle-diagnostics-${{ runner.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
           path: .ci-diagnostics/windows-lifecycle/*.json
           include-hidden-files: true
           if-no-files-found: ignore
