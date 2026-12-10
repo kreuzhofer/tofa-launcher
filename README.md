@@ -75,7 +75,12 @@ irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install
 ```
 
 For a prerelease, copy the version-specific command from its GitHub release page.
-The latest URL requires a published stable release.
+The latest URL requires a published stable release. From Command Prompt, wrap the
+same command in PowerShell, then open a new terminal to pick up the user PATH:
+
+```cmd
+powershell -NoProfile -Command "irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex"
+```
 
 Installs into `%LOCALAPPDATA%\tofa\install\bin`. The installer adds this directory to PATH
 in the current PowerShell session and for future terminals.
