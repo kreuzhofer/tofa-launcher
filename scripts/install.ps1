@@ -51,9 +51,21 @@ if ($env:TOFA_RELEASE_BASE_URL) {$Base=$env:TOFA_RELEASE_BASE_URL}
 if ($Base -notmatch '^https://') {throw 'Release URL must use HTTPS'}
 $Temp=Join-Path ([IO.Path]::GetTempPath()) ([Guid]::NewGuid().ToString('N'))
 New-Item -ItemType Directory -Path $Temp | Out-Null
+function Save-ReleaseAsset([string]$Name,[string]$Destination) {
+ for ($Attempt=1; $Attempt -le 3; $Attempt++) {
+  try {
+   Invoke-WebRequest -UseBasicParsing -Uri "$Base/$Name" -OutFile $Destination -TimeoutSec 300
+   return
+  } catch {
+   if ($Attempt -eq 3) {throw "Could not download $Name after $Attempt attempts: $($_.Exception.Message)"}
+   Write-Warning "Download of $Name failed (attempt $Attempt of 3): $($_.Exception.Message) Retrying."
+   Start-Sleep -Seconds $Attempt
+  }
+ }
+}
 try {
- Invoke-WebRequest -UseBasicParsing "$Base/$Asset" -OutFile (Join-Path $Temp 'tofa.exe')
- Invoke-WebRequest -UseBasicParsing "$Base/SHA256SUMS" -OutFile (Join-Path $Temp 'SHA256SUMS')
+ Save-ReleaseAsset $Asset (Join-Path $Temp 'tofa.exe')
+ Save-ReleaseAsset 'SHA256SUMS' (Join-Path $Temp 'SHA256SUMS')
  # Count all entries for this asset before validating the digest, so a malformed
  # duplicate cannot be hidden by filtering only for well-formed hashes.
  $Lines=@(Get-Content (Join-Path $Temp 'SHA256SUMS') | Where-Object {
@@ -73,6 +85,8 @@ try {
  $PathMarker=Join-Path $Root '.path-owned';Assert-NotLink $PathMarker
  $PathSetupFailed=$false
  if (!$NoModifyPath) {
+  $OtherEntries=@($env:Path -split ';' | Where-Object {$_ -ne $Bin})
+  $env:Path=(@($Bin)+$OtherEntries) -join ';'
   try {
   $UserPath=[Environment]::GetEnvironmentVariable('Path','User')
   $Entries=@($UserPath -split ';' | Where-Object {$_})
@@ -82,11 +96,14 @@ try {
   }
   } catch { $PathSetupFailed=$true; Write-Warning "Automatic PATH setup failed: $($_.Exception.Message)" }
  }
- $Quoted=$Bin.Replace("'","''")
  Write-Host "Installed tofa $Version in $Bin"
- Write-Host "Activate in this PowerShell session:"
- Write-Host "  `$env:Path = '$Quoted;' + `$env:Path"
- if($NoModifyPath -or $PathSetupFailed){Write-Host "Persist and activate in one line:"
- Write-Host "  [Environment]::SetEnvironmentVariable('Path', '$Quoted;' + [Environment]::GetEnvironmentVariable('Path','User'), 'User'); `$env:Path = '$Quoted;' + `$env:Path"}
+ if($NoModifyPath){
+  $Quoted=$Bin.Replace("'","''")
+  Write-Host "Activate in this PowerShell session:"
+  Write-Host "  `$env:Path = '$Quoted;' + `$env:Path"
+  Write-Host "Persist and activate in one line:"
+  Write-Host "  [Environment]::SetEnvironmentVariable('Path', '$Quoted;' + [Environment]::GetEnvironmentVariable('Path','User'), 'User'); `$env:Path = '$Quoted;' + `$env:Path"
+ }
+ if($PathSetupFailed){Write-Host "Add '$Bin' to your user PATH for future terminals."}
  Write-Host 'Then run: tofa auth login'
 } finally {Remove-Item -Recurse -Force -LiteralPath $Temp}

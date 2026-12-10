@@ -91,8 +91,7 @@ sh install.sh{shell_version}
 ```
 
 ```powershell
-$Installer = Invoke-RestMethod {install_base}/install.ps1 -ErrorAction Stop
-& ([scriptblock]::Create($Installer)){powershell_version}
+& ([scriptblock]::Create((Invoke-RestMethod {install_base}/install.ps1 -ErrorAction Stop))){powershell_version}
 ```
 
 All six binaries are cross-built. Native macOS ARM64, Linux amd64 and Windows amd64

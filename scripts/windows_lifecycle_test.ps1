@@ -65,6 +65,8 @@ function Invoke-WebRequest {
 }
 function Install-Candidate {
  & (Join-Path $Dist 'install.ps1') -Version $Version
+ Assert ((Get-Command tofa -CommandType Application | Select-Object -First 1).Source -eq $Binary) 'Current shell must resolve the installed candidate'
+ Assert (@($env:Path -split ';' | Where-Object {$_ -eq $Bin}).Count -eq 1) 'Current shell must contain the install directory once'
 }
 function Helper-Processes {
  # Only helpers whose command line names this test's private temporary directory.
