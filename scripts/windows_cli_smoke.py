@@ -89,10 +89,10 @@ def run(binary, sums, version):
         # explicit entries that removing inheritance alone leaves in place.
         acl_script = """
         $ErrorActionPreference = 'Stop'
-        $acl = New-Object System.Security.AccessControl.FileSecurity
         $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
-        $acl.SetSecurityDescriptorSddlForm("D:P(A;;FA;;;$sid)")
         foreach ($name in 'config.yml', 'credentials.yml') {
+            $acl = New-Object System.Security.AccessControl.FileSecurity
+            $acl.SetSecurityDescriptorSddlForm("D:P(A;;FA;;;$sid)")
             [IO.File]::SetAccessControl((Join-Path $env:TOFA_FIXTURE_DIR $name), $acl)
         }
         """
