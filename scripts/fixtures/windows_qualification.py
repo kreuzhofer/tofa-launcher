@@ -106,7 +106,7 @@ if args[0] == "uninstall":
     if mode == "helper_failure": source = "throw 'PRIVATE_HELPER_FAILURE'\n"
     if mode == "helper_cancel": source = "exit 77\n"
     if mode == "helper_timeout":
-        delay = "$PID | Set-Content -LiteralPath '" + str(root / "helper.pid").replace("'", "''") + "'\nStart-Sleep -Seconds 60\n"
+        delay = "$PID | Set-Content -LiteralPath '" + str(root / "helper.pid").replace("'", "''") + "'\nStart-Sleep -Seconds 120\n"
         source = source.replace("$ErrorActionPreference='Stop'", "$ErrorActionPreference='Stop'\n" + delay, 1)
     source += "\nRemove-Item -LiteralPath $PSCommandPath\n"
     if mode == "helper_completed_failure": source += "exit 77\n"

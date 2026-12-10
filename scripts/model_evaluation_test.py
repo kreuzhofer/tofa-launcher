@@ -15,6 +15,14 @@ SCRIPT = Path(__file__).with_name('model_evaluation.py')
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_native_cli_evaluation_platforms(self):
+        from model_evaluation import supports_cli_evaluation
+        for system, arch, supported in [('Windows', 'amd64', True), ('Windows', 'arm64', True),
+                                        ('Darwin', 'arm64', True), ('Darwin', 'amd64', False),
+                                        ('Linux', 'amd64', False), ('Windows', 'x86', False)]:
+            with self.subTest(system=system, arch=arch):
+                self.assertEqual(supports_cli_evaluation(system, arch), supported)
+
     def guardian_report(self, model='zai-org/GLM-5.3-Flash', durations=(10, 20, 30, 40, 50, 60)):
         cases = []
         for index, duration in enumerate(durations):

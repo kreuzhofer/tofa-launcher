@@ -111,7 +111,10 @@ class Fixture {
         for name in ("gh.exe", "codex.exe"):
             shutil.copyfile(self.exe, self.bin / name)
         from windows_process import architecture
-        self.asset = "tofa_" + VERSION + "_windows_" + architecture() + ".exe"
+        native_arch = architecture()
+        # A fresh Windows PowerShell process took over 20s on hosted ARM64.
+        self.shell_timeout = 60 if native_arch == "arm64" else 20
+        self.asset = "tofa_" + VERSION + "_windows_" + native_arch + ".exe"
         shutil.copyfile(self.exe, self.assets / self.asset)
         for name in ("install.ps1", "uninstall.ps1"):
             shutil.copyfile(SCRIPTS / name, self.assets / name)
@@ -124,11 +127,13 @@ class Fixture {
             hashlib.sha256(p.read_bytes()).hexdigest() + "  " + p.name + "\n"
             for p in self.assets.iterdir() if p.name != "SHA256SUMS"))
 
-    def run_runner(self, answers="READY\nFOUND\nPURGE\n", timeout=20, purge=True):
+    def run_runner(self, answers="READY\nFOUND\nPURGE\n", timeout=None, purge=True):
+        if timeout is None:
+            timeout = self.shell_timeout
         result = subprocess.run([sys.executable, str(SCRIPTS / "qualify_windows.py"),
                                  "--version", VERSION, "--output", str(self.report),
                                  "--timeout", str(timeout)] + (["--purge"] if purge else []), input=answers, text=True, capture_output=True,
-                                env=self.env, timeout=120)
+                                env=self.env, timeout=6 * self.shell_timeout)
         self.assertTrue(self.report.is_file(), result.stdout + result.stderr)
         report = json.loads(self.report.read_text())
         for value in ("PRIVATE_AUTH", "PRIVATE_KEY", "PRIVATE_NEIGHBOR", "PRIVATE_CONVERSATION",
@@ -248,7 +253,7 @@ class Fixture {
 
     def test_helper_deadline_stops_descendants_and_cannot_pass(self):
         self.env["FIXTURE_MODE"] = "helper_timeout"
-        result, report = self.run_runner(timeout=5)
+        result, report = self.run_runner(timeout=5 if self.shell_timeout == 20 else self.shell_timeout)
         self.assertNotEqual(result.returncode, 0)
         self.assertEqual(report["reason"], "process_timeout")
         self.assertFalse(report["cleanup"]["helpers_completed"])
@@ -278,7 +283,7 @@ class Fixture {
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
                               creationflags=subprocess.CREATE_NEW_PROCESS_GROUP) as process:
             process.stdin.write("READY\nFOUND\n"); process.stdin.flush()
-            deadline = time.monotonic() + 40
+            deadline = time.monotonic() + 2 * self.shell_timeout
             while not (self.root / "live-started").exists() and time.monotonic() < deadline:
                 time.sleep(0.05)
             self.assertTrue((self.root / "live-started").exists())
@@ -344,7 +349,7 @@ class Fixture {
         # boundary normalization, before the installer can verify its bytes.
         env = {k: v for k, v in self.env.items() if k.upper() != "PSMODULEPATH"}
         env["PSModulePath"] = str(Path(shutil.which("pwsh.exe")).parent / "Modules")
-        output, errors = qualify_windows.command(["powershell.exe", "-NoProfile", "-Command", "(Get-Command Get-FileHash -ErrorAction Stop).Name"], supervisor, 20, env=env)
+        output, errors = qualify_windows.command(["powershell.exe", "-NoProfile", "-Command", "(Get-Command Get-FileHash -ErrorAction Stop).Name"], supervisor, self.shell_timeout, env=env)
         self.assertEqual(output, "Get-FileHash")
         self.assertFalse(errors)
 
@@ -366,7 +371,7 @@ class Fixture {
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(candidate, target)
             marker.write_text("tofa-install-v1\n")
-            output, errors = qualify_windows.command([str(target), "uninstall"] + (["--purge"] if purge else []), supervisor, 30, env=self.env, require_descendant_success=True)
+            output, errors = qualify_windows.command([str(target), "uninstall"] + (["--purge"] if purge else []), supervisor, max(30, self.shell_timeout), env=self.env, require_descendant_success=True)
             self.assertFalse(errors, output)
             self.assertIn("Uninstaller started;", output)
             self.assertIn("Existing terminals may retain the old PATH entry.", output)

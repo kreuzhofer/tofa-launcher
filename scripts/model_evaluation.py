@@ -106,14 +106,18 @@ def approval(options, root, case):
 
 
 
+def supports_cli_evaluation(system, architecture):
+    return (system, architecture) in {('Darwin', 'arm64'), ('Windows', 'arm64'), ('Windows', 'amd64')}
+
+
 def evaluate(options):
     system, architecture = platform.system(), platform.machine()
     if os.name == 'nt':
         import windows_process
         import windows_sandbox_state
         architecture = windows_process.architecture()
-    if system not in ('Darwin', 'Windows') or architecture != 'arm64':
-        raise ValueError('evaluation requires macOS ARM64 or Windows ARM64')
+    if not supports_cli_evaluation(system, architecture):
+        raise ValueError('evaluation requires macOS ARM64 or native Windows AMD64/ARM64')
     options.launcher = str(Path(options.launcher).resolve())
     options.codex = str(Path(options.codex).resolve())
     if os.name == 'nt':
