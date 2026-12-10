@@ -19,10 +19,16 @@ $global:TofaFixtureBytes=[Text.Encoding]::UTF8.GetBytes('fixture executable')
 $global:TofaFixtureCorrupt=$false
 $global:TofaFixtureChecksum='valid'
 $global:TofaFixtureAsset="tofa_v0.0.0-test_windows_${HostArch}.exe"
+$global:TofaDownloadFailures=0
 function global:Invoke-WebRequest {
  param([switch]$UseBasicParsing,[string]$Uri,[string]$OutFile)
  $Asset=$global:TofaFixtureAsset
  if ($Uri -notin @("$env:TOFA_RELEASE_BASE_URL/$Asset", "$env:TOFA_RELEASE_BASE_URL/SHA256SUMS")) {throw "Unexpected download: $Uri"}
+ if($global:TofaDownloadFailures -gt 0){
+  $global:TofaDownloadFailures--
+  [IO.File]::WriteAllText($OutFile,'partial response')
+  throw [Net.WebException]::new('Fixture download timed out')
+ }
  if($Uri.EndsWith('/SHA256SUMS')){
   $Hash=[Security.Cryptography.SHA256]::Create()
   try{$Sum=([BitConverter]::ToString($Hash.ComputeHash($global:TofaFixtureBytes))).Replace('-','').ToLower()}finally{$Hash.Dispose()}
@@ -48,10 +54,20 @@ try {
  $env:PROCESSOR_ARCHITECTURE=if($HostArch -eq 'arm64'){'AMD64'}else{'ARM64'}
  $env:PROCESSOR_ARCHITEW6432=$null
  $env:LOCALAPPDATA=$Temp;$env:TOFA_INSTALL_DIR=$null;$env:TOFA_RELEASE_BASE_URL='https://fixture.invalid/releases/download/v0.0.0-test'
+ $OriginalPath=$env:Path
+ $global:TofaDownloadFailures=1
  & (Join-Path $Scripts 'install.ps1') -Version v0.0.0-test -NoModifyPath
+ Assert ($env:Path -ceq $OriginalPath) '-NoModifyPath changed the current shell'
  $Binary=Join-Path $Temp 'tofa\install\bin\tofa.exe'
  Assert (Test-Path -LiteralPath $Binary) 'Binary not installed'
  $Manifest=Join-Path $Temp 'tofa/install/.tofa-install'
+ $global:TofaDownloadFailures=4
+ $DownloadError=''
+ try{& (Join-Path $Scripts 'install.ps1') -Version v0.0.0-test -NoModifyPath}catch{$DownloadError=$_.Exception.Message}
+ Assert ($DownloadError.Contains($global:TofaFixtureAsset) -and $DownloadError.Contains('timed out')) 'Download failure must identify the asset and cause'
+ Assert ($global:TofaDownloadFailures -eq 1) 'Expected three download attempts'
+ Assert ((Get-Content -Raw -LiteralPath $Binary) -eq 'fixture executable') 'Failed download changed installed executable'
+ $global:TofaDownloadFailures=0
  $OriginalManifest=Get-Content -Raw -LiteralPath $Manifest
  $global:TofaFixtureBytes=[Text.Encoding]::UTF8.GetBytes('replacement executable')
  foreach($Case in @('missing','other asset','duplicate','malformed duplicate','incorrect','extra fields')) {
@@ -93,7 +109,7 @@ try {
  Write-Host 'Offline Windows installer lifecycle passed.'
 }finally{
  Remove-Item Function:\Invoke-WebRequest
- Remove-Variable TofaFixtureBytes,TofaFixtureCorrupt,TofaFixtureChecksum,TofaFixtureAsset -Scope Global
+ Remove-Variable TofaFixtureBytes,TofaFixtureCorrupt,TofaFixtureChecksum,TofaFixtureAsset,TofaDownloadFailures -Scope Global
  $env:PROCESSOR_ARCHITECTURE=$OriginalArch;$env:PROCESSOR_ARCHITEW6432=$OriginalNativeArch
  $env:LOCALAPPDATA=$OriginalLocal;$env:TOFA_RELEASE_BASE_URL=$OriginalBase;$env:TOFA_INSTALL_DIR=$OriginalRoot
  Remove-Item -LiteralPath $Temp -Recurse -Force

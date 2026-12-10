@@ -63,8 +63,16 @@ function Invoke-WebRequest {
  Copy-Item -LiteralPath (Join-Path $Dist $Name) -Destination $OutFile
  if($Corrupt -and $Name -eq $Asset){[IO.File]::AppendAllText($OutFile,'corrupt download')}
 }
-function Install-Candidate {
- & (Join-Path $Dist 'install.ps1') -Version $Version
+function Install-Candidate([switch]$FromReleaseNotes) {
+ $InstallerPath=Join-Path $Dist 'install.ps1'
+ if($FromReleaseNotes -and $Version.Contains('-')){
+  # Exercise the published script as pipeline input using its embedded prerelease tag.
+  & {Get-Content -Raw -LiteralPath $InstallerPath | Invoke-Expression}
+ }else{
+  & $InstallerPath -Version $Version
+ }
+ Assert ((Get-Command tofa -CommandType Application | Select-Object -First 1).Source -eq $Binary) 'Current shell must resolve the installed candidate'
+ Assert (@($env:Path -split ';' | Where-Object {$_ -eq $Bin}).Count -eq 1) 'Current shell must contain the install directory once'
 }
 function Helper-Processes {
  # Only helpers whose command line names this test's private temporary directory.
@@ -190,7 +198,7 @@ if($LASTEXITCODE -ne 0 -or !($Help -match 'tofa uninstall')){throw 'Candidate in
 '@ | Set-Content -LiteralPath (Join-Path $Temp 'probe.ps1') -Encoding UTF8
 
  Fresh-Probe -Removed
- Install-Candidate
+ Install-Candidate -FromReleaseNotes
  Assert-Installed
  foreach($Name in @('unrelated.txt','bin/other-tool.txt')) {
   $Path=Join-Path $Root $Name

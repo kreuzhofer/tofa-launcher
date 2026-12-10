@@ -71,12 +71,19 @@ Requires Windows 10 version 1709 or later. The installer detects the native
 AMD64 or ARM64 host, including when PowerShell runs under emulation.
 
 ```powershell
-$Installer = Invoke-RestMethod https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ErrorAction Stop
-& ([scriptblock]::Create($Installer))
+irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex
 ```
 
-Installs into `%LOCALAPPDATA%\tofa\install\bin`. Follow the printed PowerShell PATH
-activation command or open a new terminal.
+For a prerelease, copy the version-specific command from its GitHub release page.
+The latest URL requires a published stable release. From Command Prompt, wrap the
+same command in PowerShell, then open a new terminal to pick up the user PATH:
+
+```cmd
+powershell -NoProfile -Command "irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex"
+```
+
+Installs into `%LOCALAPPDATA%\tofa\install\bin`. The installer adds this directory to PATH
+in the current PowerShell session and for future terminals.
 
 Add `-NoModifyPath` for manual PATH setup.
 Rerun the installer to upgrade; saved preferences and credentials are retained.
@@ -93,9 +100,7 @@ curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$versi
 ```
 
 ```powershell
-$Version = 'v0.1.0-rc.20'
-$Installer = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop
-& ([scriptblock]::Create($Installer)) -Version $Version
+$Version = 'v0.1.0-rc.20'; & ([scriptblock]::Create((Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop))) -Version $Version
 ```
 
 ### First launch and upgrades
