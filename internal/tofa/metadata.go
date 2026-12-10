@@ -77,8 +77,17 @@ func (registry modelRegistry) codexMetadata(identity string) (modelMetadata, err
 	if !known {
 		return candidate, errAwaitingMetadata
 	}
-	if candidate.DisplayName == "" || candidate.Context <= 4096 || !slices.Contains(candidate.Modalities, "text") || !candidate.Responses || !candidate.Tools {
-		return candidate, errors.New("incompatible model metadata: Codex requires text input, Responses, function calling and a context window above 4096")
+	switch {
+	case !candidate.Responses:
+		return candidate, errors.New("incompatible model metadata: missing Responses API support for Codex")
+	case !candidate.Tools:
+		return candidate, errors.New("incompatible model metadata: missing function calling for Codex")
+	case !slices.Contains(candidate.Modalities, "text"):
+		return candidate, errors.New("incompatible model metadata: missing text input for Codex")
+	case candidate.Context <= 4096:
+		return candidate, errors.New("incompatible model metadata: Codex requires a context window above 4096 tokens")
+	case candidate.DisplayName == "":
+		return candidate, errors.New("incompatible model metadata: missing display name")
 	}
 	for _, modality := range candidate.Modalities {
 		if modality != "text" && modality != "image" {

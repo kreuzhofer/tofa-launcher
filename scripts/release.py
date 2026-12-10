@@ -77,7 +77,6 @@ def publish(dist, version):
     channel = 'Experimental prerelease' if is_prerelease else 'Stable release'
     install_base = f'https://github.com/{repository}/releases/' + (f'download/{version}' if is_prerelease else 'latest/download')
     shell_version = f' --version {version}' if is_prerelease else ''
-    powershell_version = f' -Version {version}' if is_prerelease else ''
     files = sorted(dist.iterdir())
     with tempfile.TemporaryDirectory(prefix="tofa release ") as temp:
         notes = pathlib.Path(temp) / "notes.md"
@@ -91,8 +90,7 @@ sh install.sh{shell_version}
 ```
 
 ```powershell
-$Installer = Invoke-RestMethod {install_base}/install.ps1 -ErrorAction Stop
-& ([scriptblock]::Create($Installer)){powershell_version}
+irm {install_base}/install.ps1 -ea Stop | iex
 ```
 
 All six binaries are cross-built. Native macOS ARM64, Linux amd64 and Windows amd64

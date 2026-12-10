@@ -52,6 +52,7 @@ func TestCodexInventoryAgreesWithScriptedLaunch(t *testing.T) {
 						qualified := map[string][]string{
 							"darwin/arm64":  {"zai-org/GLM-5.3", "moonshotai/Kimi-K3"},
 							"windows/arm64": {"moonshotai/Kimi-K3"},
+							"windows/amd64": {"moonshotai/Kimi-K3"},
 						}
 						if route == "adapted" && slices.Contains(qualified[runtime.GOOS+"/"+runtime.GOARCH], row.ID) {
 							want = "Supported"

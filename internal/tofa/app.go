@@ -39,6 +39,12 @@ type App struct {
 	qualificationRequests int
 }
 
+const launchUsage = `  tofa launch claude [--model ID] [--project-id ID] [-- ARGS]
+  tofa launch claude-desktop [--model ID] [--project-id ID]    Open Experimental Claude Desktop on macOS ARM64
+  tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
+  tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
+`
+
 const help = `tofa — Token Factory launcher (prototype)
 
   tofa                                       Choose an app, then a main model
@@ -48,11 +54,7 @@ const help = `tofa — Token Factory launcher (prototype)
   tofa models --target TARGET                Explain model readiness for one launcher
   tofa models --target codex-desktop [--guardian-model ID]  Show the selected pairing
   tofa models --target codex --direct        Explain direct CLI readiness
-  tofa launch claude [--model ID] [-- ARGS]
-  tofa launch claude-desktop [--model ID]    Open Experimental Claude Desktop on macOS ARM64
-  tofa launch codex [--model ID] [--guardian-model ID] [--project-id ID] [--direct] [-- ARGS]
-  tofa launch codex-desktop [--model ID] [--guardian-model ID] [--project-id ID] [--app-bundle PATH]
-  tofa recover claude-desktop                Restore an interrupted Claude Desktop launch
+` + launchUsage + `  tofa recover claude-desktop                Restore an interrupted Claude Desktop launch
   tofa desktop-compatibility [--app-bundle PATH] Check local Desktop contracts; no launch
   tofa doctor                               Check local prerequisites; no inference
   tofa uninstall [--purge]                   Remove installation; optionally saved data
@@ -67,7 +69,8 @@ and labelled Experimental. The desktop picker offers every eligible available mo
 Supported CLI mains on macOS ARM64: deepseek-ai/DeepSeek-V4.1-Flash,
 zai-org/GLM-5.3, moonshotai/Kimi-K3, each with zai-org/GLM-5.3-Flash Guardian
 on the adapted route. Windows ARM64 also supports DeepSeek V4.1 Flash and Kimi K3
-with that Guardian and route. Other CLI combinations remain Experimental.
+with that Guardian and route. Windows AMD64 supports Kimi K3 with the same Guardian
+and route. Other CLI combinations remain Experimental.
 See docs/evaluation/cli-windows-2026-10-05.md for baselines and evidence limits.
 Choose an available compatible model in the picker or with --model ID.
 Models in the catalog are not certified by availability.
@@ -253,6 +256,22 @@ func (a *App) ask(label string, secret bool) (string, error) {
 	return strings.TrimSpace(b.String()), nil
 }
 func (a *App) launch(ctx context.Context, s Store, args []string) (result error) {
+	if len(args) == 1 && (args[0] == "--help" || args[0] == "-h") {
+		_, err := io.WriteString(a.Out, launchUsage)
+		return err
+	}
+	if len(args) == 2 && (args[1] == "--help" || args[1] == "-h") {
+		for _, line := range strings.Split(launchUsage, "\n") {
+			if strings.HasPrefix(strings.TrimSpace(line), "tofa launch "+args[0]+" ") {
+				details := "Omit --model in a terminal to open the picker. Tab shows unavailable models and their reasons."
+				if args[0] == "claude" {
+					details += "\nAfter --, Claude accepts --bare, --print (-p), --verbose, --include-partial-messages, --effort, --tools, --allowedTools, --output-format, --session-id, --resume, --max-turns and a final prompt."
+				}
+				_, err := fmt.Fprintf(a.Out, "%s\n%s\nRun tofa models --target %s for model eligibility.\n", strings.TrimSpace(line), details, args[0])
+				return err
+			}
+		}
+	}
 	if len(args) > 0 && args[0] == "claude-desktop" {
 		return a.launchClaudeDesktop(ctx, s, args[1:])
 	}
@@ -263,7 +282,7 @@ func (a *App) launch(ctx context.Context, s Store, args []string) (result error)
 		return a.launchDesktop(ctx, s, args[1:])
 	}
 	if len(args) == 0 || args[0] != "codex" {
-		return errors.New("only Codex CLI is available in this prototype")
+		return fmt.Errorf("choose a launch target: %s; run tofa launch --help for usage", strings.Join(inventoryTargets, ", "))
 	}
 	options, err := parseLaunchOptions("codex", args[1:])
 	if err != nil {

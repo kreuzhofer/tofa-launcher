@@ -63,7 +63,7 @@ func TestInstalledCodexKeepsProviderReasoningSeparate(t *testing.T) {
 		stdout, err = cmd.Output()
 		return err
 	}
-	if err := app.Run([]string{"launch", "codex", "--model", "zai-org/GLM-5.3", "--allow-unverified", "--", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--json", "Synthetic reasoning channel check"}); err != nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "zai-org/GLM-5.3", "--", "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--json", "Synthetic reasoning channel check"}); err != nil {
 		t.Fatal(err)
 	}
 	var answer, summary string

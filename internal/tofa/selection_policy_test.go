@@ -18,12 +18,11 @@ func TestLaunchSupportRespectsVerifiedPlatform(t *testing.T) {
 	}))
 	defer server.Close()
 	for _, test := range []struct {
-		name, platform   string
-		allow, supported bool
+		name, platform string
+		supported      bool
 	}{
-		{"verified platform", runtime.GOOS + "/" + runtime.GOARCH, false, true},
-		{"unverified platform", "unverified/architecture", false, false},
-		{"explicit experimental opt-in", "unverified/architecture", true, false},
+		{"verified platform", runtime.GOOS + "/" + runtime.GOARCH, true},
+		{"unverified platform", "unverified/architecture", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			verificationSnapshot = []byte(`{"records":[{"target":"codex","route":"adapted","main":"moonshotai/Kimi-K3","guardian":"zai-org/GLM-5.3-Flash","status":"supported","evidence":"test-only synthetic verification","platforms":["` + test.platform + `"]}]}`)
@@ -35,9 +34,6 @@ func TestLaunchSupportRespectsVerifiedPlatform(t *testing.T) {
 			launched := false
 			app := App{Dir: dir, Endpoint: server.URL, Out: &output, RunClient: func([]string, []string) error { launched = true; return nil }}
 			args := []string{"launch", "codex", "--model", "moonshotai/Kimi-K3"}
-			if test.allow {
-				args = append(args, "--allow-unverified")
-			}
 			err := app.Run(args)
 			want := "Status: experimental"
 			if test.supported {
@@ -69,7 +65,6 @@ func TestLaunchSupportUsesExactRecordedCombination(t *testing.T) {
 		{name: "different main", flags: []string{"--model", "deepseek-ai/DeepSeek-V4.1-Flash"}, want: "Status: experimental"},
 		{name: "different Guardian", flags: []string{"--guardian-model", "moonshotai/Kimi-K3"}, want: "Status: experimental"},
 		{name: "different route", flags: []string{"--direct"}, want: "Status: experimental"},
-		{name: "explicit opt-in", flags: []string{"--guardian-model", "moonshotai/Kimi-K3", "--allow-unverified"}, want: "Status: experimental"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -93,7 +88,7 @@ func TestLaunchSupportUsesExactRecordedCombination(t *testing.T) {
 	}
 }
 
-func TestLaunchRejectsIncompatibleRoleMetadataEvenWithOptIn(t *testing.T) {
+func TestLaunchRejectsIncompatibleRoleMetadata(t *testing.T) {
 	original := registrySnapshot
 	t.Cleanup(func() { registrySnapshot = original })
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -128,7 +123,7 @@ func TestLaunchRejectsIncompatibleRoleMetadataEvenWithOptIn(t *testing.T) {
 				}
 				var output bytes.Buffer
 				app := App{Dir: dir, Out: &output, Endpoint: server.URL, RunClient: func([]string, []string) error { t.Fatal("incompatible model launched"); return nil }}
-				err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+				err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 				if err == nil || !strings.Contains(err.Error(), role+" model "+identity+": incompatible") {
 					t.Fatalf("missing role-specific incompatibility: %v", err)
 				}

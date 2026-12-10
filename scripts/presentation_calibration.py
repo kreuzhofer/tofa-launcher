@@ -141,7 +141,7 @@ def main():
                 env.pop('FIXTURE_RETAINED_DIR', None)
             command = [str(options.launcher.resolve()), 'launch', 'codex' if options.client == 'cli' else 'codex-desktop',
                 '--model', 'moonshotai/Kimi-K3', '--guardian-model', 'zai-org/GLM-5.3-Flash',
-                '--allow-unverified', '--evaluation-observer', str(run / 'observer.json')]
+                '--evaluation-observer', str(run / 'observer.json')]
             if options.native_account_snapshot: command += ['--native-account-candidate']
             if options.client == 'cli':
                 command += ['--', '--sandbox', 'workspace-write', 'exec', '--ephemeral', '--skip-git-repo-check', '--json', '-']

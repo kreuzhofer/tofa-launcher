@@ -63,8 +63,16 @@ function Invoke-WebRequest {
  Copy-Item -LiteralPath (Join-Path $Dist $Name) -Destination $OutFile
  if($Corrupt -and $Name -eq $Asset){[IO.File]::AppendAllText($OutFile,'corrupt download')}
 }
-function Install-Candidate {
- & (Join-Path $Dist 'install.ps1') -Version $Version
+function Install-Candidate([switch]$FromReleaseNotes) {
+ $InstallerPath=Join-Path $Dist 'install.ps1'
+ if($FromReleaseNotes -and $Version.Contains('-')){
+  # Exercise the published script as pipeline input using its embedded prerelease tag.
+  & {Get-Content -Raw -LiteralPath $InstallerPath | Invoke-Expression}
+ }else{
+  & $InstallerPath -Version $Version
+ }
+ Assert ((Get-Command tofa -CommandType Application | Select-Object -First 1).Source -eq $Binary) 'Current shell must resolve the installed candidate'
+ Assert (@($env:Path -split ';' | Where-Object {$_ -eq $Bin}).Count -eq 1) 'Current shell must contain the install directory once'
 }
 function Helper-Processes {
  # Only helpers whose command line names this test's private temporary directory.
@@ -104,7 +112,9 @@ function Run-Process([string]$File,[string[]]$Arguments,[string]$Phase) {
  $Job=Join-Path $Temp "$Sequence.job.json"
  # JSON preserves argument boundaries across PowerShell/Python/native processes.
  # Logs remain scratch-only; the runner retains allowlisted failure metadata.
- @{executable=$File;arguments=@($Arguments);stdout=$Out;stderr=$Err;timeout_ms=10000} |
+ # A cold Windows PowerShell process exceeded 10s on the hosted ARM64 runner.
+ $Deadline=if($Arch -eq 'arm64' -and $Phase.StartsWith('fresh_probe_')){60000}else{10000}
+ @{executable=$File;arguments=@($Arguments);stdout=$Out;stderr=$Err;timeout_ms=$Deadline} |
   ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $Job -Encoding UTF8
  & $Python $ProcessRunner --job $Job --phase $Phase --diagnostics $Diagnostics
  Assert ($LASTEXITCODE -eq 0) "Lifecycle process failed in $Phase; inspect retained sanitized diagnostics"
@@ -188,7 +198,7 @@ if($LASTEXITCODE -ne 0 -or !($Help -match 'tofa uninstall')){throw 'Candidate in
 '@ | Set-Content -LiteralPath (Join-Path $Temp 'probe.ps1') -Encoding UTF8
 
  Fresh-Probe -Removed
- Install-Candidate
+ Install-Candidate -FromReleaseNotes
  Assert-Installed
  foreach($Name in @('unrelated.txt','bin/other-tool.txt')) {
   $Path=Join-Path $Root $Name

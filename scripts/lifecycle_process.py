@@ -38,8 +38,9 @@ def run(job, phase, diagnostics):
     if not isinstance(args, list) or any(not isinstance(arg, str) for arg in args):
         raise ValueError('argument array required')
     deadline = job['timeout_ms']
-    if type(deadline) is not int or not 1 <= deadline <= 10000:
-        raise ValueError('deadline must be between 1 and 10000 milliseconds')
+    maximum = 60000 if phase.startswith('fresh_probe_') else 10000
+    if type(deadline) is not int or not 1 <= deadline <= maximum:
+        raise ValueError(f'deadline must be between 1 and {maximum} milliseconds')
     out, err = Path(job['stdout']), Path(job['stderr'])
     if out == err: raise ValueError('separate output paths required')
     process, failure = None, None

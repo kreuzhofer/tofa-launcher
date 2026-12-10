@@ -279,7 +279,7 @@ def launch(options, root, app, state):
     if bridge.exists() or bridge.is_symlink():
         raise ValueError('evaluation_bridge_preexisting')
     command = [options.launcher, 'launch', 'codex-desktop', '--app-bundle', str(app),
-               '--model', options.model, '--guardian-model', GUARDIAN, '--allow-unverified']
+               '--model', options.model, '--guardian-model', GUARDIAN]
     process = subprocess.Popen(command, env=env, cwd=root / 'workspace', stdin=subprocess.DEVNULL,
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True)
     try:

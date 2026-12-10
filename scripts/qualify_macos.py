@@ -220,7 +220,7 @@ def prepare_agent_state(options, parser):
 
 
 def onboarding_command(binary, options):
-    args = [str(binary), '--model', options.model, '--allow-unverified']
+    args = [str(binary), '--model', options.model]
     if options.guardian_model:
         args += ['--evaluation-guardian-model', options.guardian_model]
     return args + ['--', '--version']

@@ -345,7 +345,7 @@ def main():
                    TOFA_TRACE_HOME=str(root / 'home'), TOFA_TRACE_CODEX_HOME=str(root / 'codex'),
                    TOFA_TRACE_CODEX=codex, TOFA_TRACE_OUTPUT=str(output),
                    TOFA_TRACE_REQUEST_TIMEOUT=str(options.request_timeout))
-        command = [launcher, 'launch', 'codex', '--model', MODEL, '--allow-unverified', '--']
+        command = [launcher, 'launch', 'codex', '--model', MODEL, '--']
         if not options.approval_probe:
             command.extend(['--sandbox', 'read-only'])
         command.extend(['exec', '--skip-git-repo-check', '--ignore-rules', '--json'])

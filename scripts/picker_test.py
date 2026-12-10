@@ -268,7 +268,7 @@ class PickerTests(PickerFixture):
         for path in self.store.iterdir():
             path.unlink()
         self.saved = {}
-        self.start(['--allow-unverified'])
+        self.start([])
         self.read_until('API key:')
         self.assertNotIn(b'Choose an app', self.output)
         time.sleep(.05)
@@ -301,7 +301,7 @@ class PickerTests(PickerFixture):
     def test_first_explicit_launch_preserves_selections_and_client_args(self):
         self.fresh_store()
         self.start(['launch', 'codex', '--model', KIMI, '--guardian-model', DEEPSEEK,
-                    '--project-id', 'override-project', '--allow-unverified', '--', 'exec', 'hello'])
+                    '--project-id', 'override-project', '--', 'exec', 'hello'])
         self.enter_login()
         self.finish()
         launch = json.loads(self.marker.read_text())
@@ -358,7 +358,7 @@ class PickerTests(PickerFixture):
         result = subprocess.run([str(self.binary), 'auth', 'logout'], env=self.env, capture_output=True)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.saved = {}
-        self.start(['launch', 'codex', '--model', KIMI, '--allow-unverified'])
+        self.start(['launch', 'codex', '--model', KIMI])
         self.enter_login()
         self.finish()
         self.assertTrue(self.marker.exists())
@@ -376,7 +376,7 @@ class PickerTests(PickerFixture):
                     config = self.store / 'config.yml'
                     config.write_text(config.read_text().replace('backend: file', 'backend: keyring'))
                 snapshot = {p.name: p.read_bytes() for p in self.store.iterdir()}
-                self.start(['launch', 'codex', '--model', KIMI, '--allow-unverified'])
+                self.start(['launch', 'codex', '--model', KIMI])
                 original, self.saved = self.saved, snapshot
                 self.finish(1)
                 self.saved = original
@@ -418,8 +418,7 @@ class PickerTests(PickerFixture):
 
     def test_fresh_nonterminal_has_actionable_login_error(self):
         self.fresh_store()
-        result = subprocess.run([str(self.binary), 'launch', 'codex', '--model', KIMI,
-                                 '--allow-unverified'], env=self.env, capture_output=True, timeout=5)
+        result = subprocess.run([str(self.binary), 'launch', 'codex', '--model', KIMI], env=self.env, capture_output=True, timeout=5)
         self.assertEqual(result.returncode, 1)
         self.assertIn(b'tofa auth login', result.stderr)
         self.assertNotIn(b'API key:', result.stdout)
@@ -436,7 +435,7 @@ class PickerTests(PickerFixture):
                 self.assertFalse(self.marker.exists())
 
     def test_bare_experimental_launch_selects_app_then_model(self):
-        self.start(['--allow-unverified'])
+        self.start([])
         self.read_until('Choose an app')
         self.assertEqual(self.requests, [])
         os.write(self.master, b'\r')
@@ -446,7 +445,7 @@ class PickerTests(PickerFixture):
         self.assertEqual(json.loads(self.marker.read_text())['model'], DEEPSEEK)
 
     def test_arrows_skip_blocked_rows_and_launch_selected_upstream(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         output = self.read_until('Enter confirms')
         self.assertIn('Unavailable 1', output)
         self.assertIn('Codex CLI', output)
@@ -458,7 +457,7 @@ class PickerTests(PickerFixture):
         self.assertIn('ai_project_id=synthetic-project', self.requests[-1][0])
 
     def test_indicator_moves_in_presented_list(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Type to filter')
         rows = [line.strip() for line in self.screen_lines() if line.strip().startswith('> ')]
         self.assertEqual(len(rows), 1)
@@ -500,7 +499,7 @@ class PickerTests(PickerFixture):
     def test_unavailable_view_explains_offscreen_models_without_launch(self):
         long_id = 'unknown/' + 'x' * 180
         self.models = [DEEPSEEK] + [f'unknown/model-{i:02}' for i in range(30)] + [long_id]
-        self.start(['launch', 'codex', '--direct', '--allow-unverified'])
+        self.start(['launch', 'codex', '--direct'])
         self.read_until('Type to filter')
         os.write(self.master, b'\txxxx?')
         lines = self.wait_for_screen(lambda lines: long_id in ''.join(line.strip() for line in lines) and any('Up/Down scroll' in line for line in lines))
@@ -514,7 +513,7 @@ class PickerTests(PickerFixture):
         self.finish(1)
 
     def test_filter_finds_model_and_launches_without_catalog_noise(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Type to filter')
         self.assertIn('Choose a main model', self.output.decode(errors='replace'))
         os.write(self.master, b'kimi')
@@ -530,7 +529,7 @@ class PickerTests(PickerFixture):
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
 
     def test_cancel_returns_to_original_shell_screen(self):
-        self.start(['launch', 'codex', '--allow-unverified'], prelude=b'Previous shell output\r\n')
+        self.start(['launch', 'codex'], prelude=b'Previous shell output\r\n')
         self.read_until('Type to filter')
         self.assertNotIn('Previous shell output', '\n'.join(self.screen_lines()))
         os.write(self.master, b'\x03')
@@ -541,7 +540,7 @@ class PickerTests(PickerFixture):
         self.assertFalse(self.marker.exists())
 
     def test_resize_reflows_without_key_input_or_selection_loss(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Type to filter')
         os.write(self.master, b'\x1b[B')
         self.wait_for_screen(lambda lines: any(KIMI in line for line in lines))
@@ -556,7 +555,7 @@ class PickerTests(PickerFixture):
 
     def test_page_navigation_and_empty_search_are_recoverable(self):
         self.models += [f'unknown/model-{i:02}' for i in range(20)]
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Type to filter')
         os.write(self.master, b'\t\x1b[6~')
         lines = self.wait_for_screen(lambda lines: any('unknown/model-07' in line for line in lines))
@@ -571,7 +570,7 @@ class PickerTests(PickerFixture):
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
 
     def test_detail_navigation_never_changes_selected_model(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Type to filter')
         os.write(self.master, b'\x1b[B?')
         self.read_until('Up/Down scroll')
@@ -581,14 +580,14 @@ class PickerTests(PickerFixture):
 
     def test_empty_catalog_does_not_open_picker(self):
         self.models = []
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('no models available')
         self.finish(1)
         self.assertFalse(self.marker.exists())
         self.assertNotIn(b'Enter confirms', self.output)
 
     def test_launch_command_and_up_arrow(self):
-        self.start(['launch', 'codex', '--allow-unverified', '--project-id', 'other-project'])
+        self.start(['launch', 'codex', '--project-id', 'other-project'])
         self.read_until('Enter confirms')
         # Up wraps to the last eligible row; Down wraps back, skipping no choice.
         os.write(self.master, b'\x1bOA\x1bOB\r')
@@ -647,14 +646,14 @@ class PickerTests(PickerFixture):
         # Each process owns its PTY; a cancellation must not start a client.
         for key in (b'\x1b', b'\x03', b'\x1b['):
             with self.subTest(key=key):
-                self.start(['launch', 'codex', '--allow-unverified'])
+                self.start(['launch', 'codex'])
                 self.read_until('Enter confirms')
                 os.write(self.master, key)
                 self.finish(1)
                 self.assertFalse(self.marker.exists())
 
     def test_signal_restores_terminal(self):
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Enter confirms')
         self.process.send_signal(signal.SIGTERM)
         self.finish(1)
@@ -690,7 +689,7 @@ else:
 
     def test_catalog_failure_never_launches(self):
         self.catalog_status = 503
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('model catalog returned HTTP 503')
         self.finish(1)
         self.assertFalse(self.marker.exists())
@@ -718,7 +717,7 @@ else:
 
     def test_all_blocked_rows_explain_reasons_without_prompt(self):
         self.models = ['outside/shortlist']
-        self.start(['launch', 'codex', '--direct', '--allow-unverified'])
+        self.start(['launch', 'codex', '--direct'])
         self.read_until('outside/shortlist [disabled: Awaiting model metadata]')
         self.read_until('no eligible main models')
         self.finish(1)
@@ -726,21 +725,21 @@ else:
         self.assertNotIn(b'Enter confirms', self.output)
 
     def test_explicit_main_bypasses_picker_and_saved_preference(self):
-        self.start(['launch', 'codex', '--model', KIMI, '--allow-unverified'])
+        self.start(['launch', 'codex', '--model', KIMI])
         self.finish()
         self.read_until('Main: ' + KIMI)
         self.assertNotIn(b'Enter confirms', self.output)
         self.assertEqual(json.loads(self.marker.read_text())['model'], KIMI)
 
     def test_invalid_explicit_id_never_prompts_or_launches(self):
-        self.start(['launch', 'codex', '--model', 'absent/model', '--allow-unverified'])
+        self.start(['launch', 'codex', '--model', 'absent/model'])
         self.read_until('main model absent/model: not available')
         self.finish(1)
         self.assertFalse(self.marker.exists())
         self.assertNotIn(b'Enter confirms', self.output)
 
     def test_noninteractive_omitted_main_ignores_saved_preference(self):
-        for args in ([], ['--allow-unverified'], ['launch', 'codex', '--allow-unverified']):
+        for args in ([], ['launch', 'codex']):
             with self.subTest(args=args):
                 result = subprocess.run([str(self.binary), *args], input='', capture_output=True, text=True, env=self.env, timeout=5)
                 self.assertEqual(result.returncode, 1)
@@ -750,14 +749,14 @@ else:
 
     def test_output_error_restores_terminal_without_launch(self):
         self.env['FIXTURE_OUTPUT_FAILURE'] = '1'
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('synthetic terminal output failure')
         self.finish(1)
         self.assertFalse(self.marker.exists())
 
     def test_missing_guardian_does_not_prompt_or_substitute(self):
         self.models = [KIMI]
-        self.start(['launch', 'codex', '--allow-unverified'])
+        self.start(['launch', 'codex'])
         self.read_until('Guardian model ' + GLM + ': not available')
         self.finish(1)
         self.assertFalse(self.marker.exists())

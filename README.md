@@ -71,12 +71,19 @@ Requires Windows 10 version 1709 or later. The installer detects the native
 AMD64 or ARM64 host, including when PowerShell runs under emulation.
 
 ```powershell
-$Installer = Invoke-RestMethod https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ErrorAction Stop
-& ([scriptblock]::Create($Installer))
+irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex
 ```
 
-Installs into `%LOCALAPPDATA%\tofa\install\bin`. Follow the printed PowerShell PATH
-activation command or open a new terminal.
+For a prerelease, copy the version-specific command from its GitHub release page.
+The latest URL requires a published stable release. From Command Prompt, wrap the
+same command in PowerShell, then open a new terminal to pick up the user PATH:
+
+```cmd
+powershell -NoProfile -Command "irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex"
+```
+
+Installs into `%LOCALAPPDATA%\tofa\install\bin`. The installer adds this directory to PATH
+in the current PowerShell session and for future terminals.
 
 Add `-NoModifyPath` for manual PATH setup.
 Rerun the installer to upgrade; saved preferences and credentials are retained.
@@ -93,9 +100,7 @@ curl -fsSL "https://github.com/kreuzhofer/tofa-launcher/releases/download/$versi
 ```
 
 ```powershell
-$Version = 'v0.1.0-rc.20'
-$Installer = Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop
-& ([scriptblock]::Create($Installer)) -Version $Version
+$Version = 'v0.1.0-rc.20'; & ([scriptblock]::Create((Invoke-RestMethod "https://github.com/kreuzhofer/tofa-launcher/releases/download/$Version/install.ps1" -ErrorAction Stop))) -Version $Version
 ```
 
 ### First launch and upgrades
@@ -338,6 +343,8 @@ and `--` to pass Codex arguments. Routing flags such as `--config`, `--profile` 
 
 The unfiltered `tofa models` command also lists dedicated deployments, including stopped endpoints, with their base model, routing key, region, status and readiness. The model picker and `--model` accept the exact routing key for an enabled, serving deployment with compatible template and reviewed model metadata. Dedicated main models are Experimental. TOFA routes their inference to the deployment region. The adapted Codex Guardian and desktop naming model keep their own routes. Stopped or incompatible deployments appear under Unavailable.
 
+If an older launch script passes `--allow-unverified`, remove that argument. Select an eligible Experimental model in the picker or pass its ID with `--model`.
+
 Run `tofa models` to compare each authorized project ID across Codex CLI, Codex Desktop,
 Claude Code CLI and experimental Claude Desktop. Each cell reports Supported,
 Experimental or Unavailable. Use `--target codex`, `codex-desktop`, `claude` or
@@ -376,6 +383,7 @@ Supported and experimental models appear together, labelled for the exact target
 route, Guardian and verified platform. On macOS ARM64, the adapted CLI pairs for
 DeepSeek V4.1 Flash, GLM 5.3 and Kimi K3 with GLM 5.3 Flash Guardian are Supported.
 Windows ARM64 supports the DeepSeek V4.1 Flash and Kimi K3 pairs with that Guardian.
+Windows AMD64 supports Kimi K3 with GLM Flash Guardian on the adapted Codex CLI route. [Qualification report](docs/evaluation/evidence/cli-windows-amd64-2026-12-10/kimi.json)
 Other CLI combinations remain Experimental. Selecting a compatible model launches it directly. Entries without
 compatible bundled metadata remain disabled with reasons. Empty catalogs,
 failed discovery and unavailable Guardians stop the launch.

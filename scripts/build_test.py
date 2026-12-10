@@ -90,11 +90,15 @@ class BuildTest(unittest.TestCase):
             self.assertEqual(hashlib.sha256((dist / name).read_bytes()).hexdigest(), digest)
 
     def test_bundle_contains_matching_scripts_and_complete_notices(self):
-        result = self.build("v0.1.0-rc.1")
+        version = "v0.1.0-rc.1"
+        result = self.build(version)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         dist = self.source / "dist"
         for name in ("install.sh", "install.ps1", "uninstall.sh", "uninstall.ps1"):
-            self.assertEqual((dist / name).read_bytes(), (self.source / "scripts" / name).read_bytes())
+            expected = (self.source / "scripts" / name).read_bytes()
+            if name == "install.ps1":
+                expected = expected.replace(b"$Version='latest'", f"$Version='{version}'".encode(), 1)
+            self.assertEqual((dist / name).read_bytes(), expected)
         for name in ("LICENSE", "README.md", "THIRD_PARTY_NOTICES.txt"):
             self.assertEqual((dist / name).read_bytes(), (self.source / name).read_bytes())
         self.assertIn("Permission is hereby granted, free of charge", (dist / "LICENSE").read_text())

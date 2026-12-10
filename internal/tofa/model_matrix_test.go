@@ -78,7 +78,7 @@ func TestModelMatrixShowsEachProjectIDAcrossAllFourTargets(t *testing.T) {
 					desktop = "Supported"
 				}
 			}
-			if row.ID == "moonshotai/Kimi-K3" && (macARM || runtime.GOOS == "windows" && runtime.GOARCH == "arm64") {
+			if row.ID == "moonshotai/Kimi-K3" && (macARM || runtime.GOOS == "windows" && (runtime.GOARCH == "arm64" || runtime.GOARCH == "amd64")) {
 				cli = "Supported"
 			}
 		}

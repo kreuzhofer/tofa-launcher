@@ -96,6 +96,11 @@ elif args[:2] != ["release", "edit"]:
         for name in before:
             self.assertIn(str(self.dist / name), create)
         self.assertEqual(calls[-1][:3], ["release", "edit", self.version])
+        notes = (self.work/'notes.md').read_text()
+        windows = notes.split('```powershell\n', 1)[1].split('\n```', 1)[0]
+        self.assertEqual(len(windows.splitlines()), 1)
+        self.assertIn(f'/releases/download/{self.version}/install.ps1', windows)
+        self.assertEqual(windows, f'irm https://github.com/{self.env["GITHUB_REPOSITORY"]}/releases/download/{self.version}/install.ps1 -ea Stop | iex')
         self.assertIn("--draft=false", calls[-1])
         self.assertIn("--prerelease", calls[-1])
         self.assertEqual(before, {p.name: p.read_bytes() for p in self.dist.iterdir()})
@@ -226,6 +231,8 @@ elif args[:2] != ["release", "edit"]:
         self.assertIn('--latest=true', calls[-1])
         self.assertIn('--prerelease=false', calls[-1])
         notes = (self.work/'notes.md').read_text()
+        windows = notes.split('```powershell\n', 1)[1].split('\n```', 1)[0]
+        self.assertEqual(len(windows.splitlines()), 1)
         self.assertIn('/releases/latest/download/install.sh', notes)
         self.assertIn('/releases/latest/download/install.ps1', notes)
         self.assertIn('sh install.sh\n', notes)

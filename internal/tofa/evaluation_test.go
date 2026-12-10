@@ -44,7 +44,7 @@ func TestEvaluationLaunchRegistersOnlyItsAdapterBeforeStartingClient(t *testing.
 		}
 		return nil
 	})
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified",
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3",
 		"--evaluation-observer", config}); err != nil {
 		t.Fatal(err)
 	}
@@ -92,7 +92,7 @@ func TestEvaluationLaunchScopesSuppliedRuntimeMCPWithoutEditingSettings(t *testi
 		}
 		return nil
 	}
-	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", config}); err != nil {
+	if err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--evaluation-observer", config}); err != nil {
 		t.Fatal(err)
 	}
 	after, _ := os.ReadFile(settings)
@@ -161,7 +161,7 @@ func TestEvaluationRuntimeRefusesConflictsAndUnsafeInputsBeforeCredentials(t *te
 				"presentation_runtime": map[string]string{"root": runtimeRoot, "script": script}})
 			os.WriteFile(config, data, 0600)
 			app := &tofa.App{Dir: t.TempDir(), Out: io.Discard}
-			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", config})
+			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--evaluation-observer", config})
 			if err == nil || !strings.Contains(err.Error(), test.failure) {
 				t.Fatalf("wrong boundary failure: %v", err)
 			}

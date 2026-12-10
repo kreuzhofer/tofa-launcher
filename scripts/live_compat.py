@@ -373,7 +373,7 @@ def run_one(options, root):
     if os.name == "nt":
         env.update(TOFA_LIVE_PYTHON=sys.executable, TOFA_LIVE_HARNESS=str(Path(getattr(options, "observer_harness", Path(__file__).resolve())).resolve()),
                    TOFA_LIVE_SUPERVISOR=str(supervisor))
-    base = [options.launcher, "launch", "codex", "--model", getattr(options, "model", MODEL), "--allow-unverified", "--",
+    base = [options.launcher, "launch", "codex", "--model", getattr(options, "model", MODEL), "--",
             "--ask-for-approval", "never", "--sandbox", "workspace-write", "exec"]
     if getattr(options, "guardian_model", None) is not None:
         base[base.index("--"):base.index("--")] = ["--evaluation-guardian-model", options.guardian_model]

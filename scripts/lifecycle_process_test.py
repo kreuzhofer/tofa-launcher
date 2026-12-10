@@ -50,7 +50,7 @@ class ProcessTests(unittest.TestCase):
             child.write_text('import json,sys\nprint(json.dumps(sys.argv[1:]))\n')
             arguments = ['path with spaces', 'quote"literal', 'ampersand&literal']
             job = {'executable':sys.executable,'arguments':[str(child),*arguments],
-                   'stdout':str(root/'out'),'stderr':str(root/'err'),'timeout_ms':10000}
+                   'stdout':str(root/'out'),'stderr':str(root/'err'),'timeout_ms':60000}
             (root/'job.json').write_text(json.dumps(job))
             result = subprocess.run([sys.executable,str(SCRIPT),'--job',str(root/'job.json'),
                 '--phase','fresh_probe_installed','--diagnostics',str(root/'diagnostics')],
