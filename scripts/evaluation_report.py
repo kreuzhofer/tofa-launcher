@@ -151,7 +151,7 @@ def score(evidence):
             'model': identity(evidence, 'model', r'[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]{1,128}'),
             'codex_version': identity(evidence, 'codex_version', r'codex-cli [0-9]+\.[0-9]+\.[0-9]+(?:[-+][A-Za-z0-9.-]+)?'),
             'launcher_version': identity(evidence, 'launcher_version', r'tofa [A-Za-z0-9][A-Za-z0-9._+-]{0,127}'),
-            'platform': identity(evidence, 'platform', r'(?:Darwin|Linux|Windows)/(?:arm64|aarch64|x86_64|AMD64)'),
+            'platform': identity(evidence, 'platform', r'(?:Darwin|Linux|Windows)/(?:arm64|aarch64|x86_64|AMD64|amd64)'),
             'route': identity(evidence, 'route', r'adapted with (?:test-only loopback SSE observer|evaluation-only capped loopback observer)'),
             'started_utc': identity(evidence, 'started_utc', r'[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z'),
             'requested_repeats': REPEATS, 'completed_repeats': len(runs), 'runs': runs,

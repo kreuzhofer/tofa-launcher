@@ -15,6 +15,11 @@ SCRIPT = Path(__file__).with_name('model_evaluation.py')
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_report_accepts_native_windows_amd64_identity(self):
+        from evaluation_report import score
+        report = score({'platform': 'Windows/amd64', 'runs': []})
+        self.assertEqual(report['platform'], 'Windows/amd64')
+
     def test_native_cli_evaluation_platforms(self):
         from model_evaluation import supports_cli_evaluation
         for system, arch, supported in [('Windows', 'amd64', True), ('Windows', 'arm64', True),

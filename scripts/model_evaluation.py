@@ -147,6 +147,8 @@ def evaluate(options):
         if (not version or tuple(map(int, version.group(1, 2, 3))) < (0, 155, 1)
                 or (tuple(map(int, version.group(1, 2, 3))) == (0, 155, 1) and version.group(4))):
             return blocked(options, 'codex_version_below_minimum_or_invalid')
+        # Validate measured identities before spending any of the request budget.
+        score(evidence)
         budget = root / 'budget.json'
         budget.write_text(json.dumps({'used': 0, 'maximum': 48}))
         os.environ['TOFA_EVAL_BUDGET'] = str(budget)
