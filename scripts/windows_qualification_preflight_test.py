@@ -96,7 +96,7 @@ class Fixture {
         self.assertNotEqual(code, 0)
         self.assertFalse(report['passed'])
         self.assertFalse(report['checks']['cwd'])
-        self.assertEqual(calls, [['launch', 'codex', '--model', 'fixture/main', '--allow-unverified',
+        self.assertEqual(calls, [['launch', 'codex', '--model', 'fixture/main',
                                  '--evaluation-guardian-model', 'fixture/review', '--', '--version']])
         self.assertFalse(report['paid_inference'])
 

@@ -29,7 +29,7 @@ func executableDesktopFixture(t *testing.T, app *tofa.App, bundle, capture strin
 	if err != nil {
 		t.Fatal(err)
 	}
-	args := append([]string{"--test-desktop-launch", app.Dir, "launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, selection...)
+	args := append([]string{"--test-desktop-launch", app.Dir, "launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, selection...)
 	command := exec.Command(executable, args...)
 	command.Env = append(os.Environ(), "TOFA_TEST_ENDPOINT="+app.Endpoint)
 	log, err := os.CreateTemp(t.TempDir(), "launcher-output-")
@@ -144,7 +144,7 @@ func desktopLifecycleCrashRecoveryPreservesStateAndExpiresRoute(t *testing.T, na
 		t.Fatal(err)
 	}
 	preserved[auth] = []byte("synthetic ordinary credentials")
-	args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...)
+	args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...)
 	if err := app.Run(args); err == nil || !strings.Contains(err.Error(), "Quit") {
 		t.Fatalf("surviving desktop was not refused: %v", err)
 	}
@@ -278,7 +278,7 @@ func TestDesktopRecoveryRetainsUnprovenOwnership(t *testing.T) {
 		}
 	}
 	for attempt := 0; attempt < 2; attempt++ {
-		if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+		if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 			t.Fatal(err)
 		}
 

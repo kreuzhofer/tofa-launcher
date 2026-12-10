@@ -54,7 +54,7 @@ def measure(options, root):
             raise ValueError('native_executable_required')
         env = dict(os.environ, PATH=str(Path(codex[0]).parent) + os.pathsep + str(Path(sys.executable).parent)
                    + os.pathsep + os.environ.get('PATH', ''))
-        command = [str(options.launcher), 'launch', 'codex', '--model', options.model, '--allow-unverified']
+        command = [str(options.launcher), 'launch', 'codex', '--model', options.model]
         if options.guardian_model:
             command += ['--evaluation-guardian-model', options.guardian_model]
         if os.name == 'nt':

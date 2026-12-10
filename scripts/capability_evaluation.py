@@ -452,7 +452,7 @@ def execute(options, run, report):
         save(config, control)
         target = 'codex' if options.client == 'cli' else 'codex-desktop'
         command = [str(binary), 'launch', target, '--model', options.model, '--guardian-model', options.guardian,
-                   '--allow-unverified', '--evaluation-observer', str(config)]
+                   '--evaluation-observer', str(config)]
         if options.client == 'cli':
             command += ['--', '--sandbox', 'workspace-write', 'exec', '--skip-git-repo-check', '--json', '-']
         else:

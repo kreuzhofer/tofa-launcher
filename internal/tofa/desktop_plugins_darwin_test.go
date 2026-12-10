@@ -36,7 +36,7 @@ func TestDesktopRefusesProviderTransitionThatRemovesInstalledPlugin(t *testing.T
 				t.Fatal(err)
 			}
 			app, _ := adapterFixture(t, nil, nil)
-			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", legacyPluginObserver(t)})
+			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--evaluation-observer", legacyPluginObserver(t)})
 			if err == nil || !strings.Contains(err.Error(), "code-review@openai-bundled") || !strings.Contains(err.Error(), "startup blocked") {
 				t.Errorf("unsafe provider transition was not explicitly refused: %v", err)
 			}
@@ -78,7 +78,7 @@ func TestDesktopPreservesConfiguredPluginWhenCacheIsMissing(t *testing.T) {
 				t.Fatal(err)
 			}
 			app, _ := adapterFixture(t, nil, nil)
-			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", legacyPluginObserver(t)})
+			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--evaluation-observer", legacyPluginObserver(t)})
 			if err == nil || !strings.Contains(err.Error(), "code-review@openai-bundled") {
 				t.Errorf("configured plugin was not protected: %v", err)
 			}

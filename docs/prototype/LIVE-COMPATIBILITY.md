@@ -101,5 +101,4 @@ The harness follows [official Codex non-interactive execution and explicit sessi
 resume](https://learn.chatgpt.com/docs/non-interactive-mode), checked against the
 installed client's help. Evidence applies only to the exact model/client/platform
 and route recorded. It does not establish other models, platforms, image support,
-context limits, reasoning controls or general coding quality. This prototype
-retains its explicit `--allow-unverified` gate; a report does not edit a registry.
+context limits, reasoning controls or general coding quality. Current launchers accept eligible experimental models directly.

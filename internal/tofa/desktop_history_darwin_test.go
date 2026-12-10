@@ -268,7 +268,7 @@ func desktopHistoryRoundTrip(t *testing.T, failure, model string) {
 			t.Fatal(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", model, "--allow-unverified", "--evaluation-observer", legacyProxyObserver(t)})
+		err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", model, "--evaluation-observer", legacyProxyObserver(t)})
 		cancel()
 		if err == nil || !strings.Contains(err.Error(), "exit status 17") {
 			t.Fatalf("startup failure was not surfaced: %v", err)

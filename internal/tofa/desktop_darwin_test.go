@@ -272,7 +272,7 @@ func TestDesktopShellReloadPreservesAdapterCredential(t *testing.T) {
 		requests++
 		fmt.Fprint(w, "streamed through authenticated adapter")
 	}, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(capture + ".http")
@@ -319,7 +319,7 @@ func TestDesktopShellReloadPreservesEngineAndCodingStartup(t *testing.T) {
 			app, output := adapterFixture(t, nil, nil)
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			defer cancel()
-			if err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+			if err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 				t.Fatal(err)
 			}
 			commands, err := os.ReadFile(capture + ".commands")
@@ -425,7 +425,7 @@ func TestDesktopInstalledAppShellIsolation(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	done := make(chan error, 1)
 	go func() {
-		done <- app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+		done <- app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	}()
 	defer func() {
 		cancel()
@@ -509,7 +509,7 @@ func TestDesktopRejectsAuxiliaryModelsAndStreamsSelectedModel(t *testing.T) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "event: response.output_text.delta\ndata: {\"delta\":\"fixture streamed\"}\n\n")
 	}, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(capture + ".http")
@@ -551,7 +551,7 @@ func TestDesktopLaunchSharesStateAndPreservesConversation(t *testing.T) {
 		}
 		return listener, err
 	}
-	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -601,7 +601,7 @@ func TestDesktopLaunchSharesStateAndPreservesConversation(t *testing.T) {
 func TestDesktopRejectsManagedRoutingBeforeStartingApp(t *testing.T) {
 	bundle, capture := desktopFixture(t, "managed")
 	app, _ := adapterFixture(t, nil, nil)
-	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "managed") {
 		t.Fatalf("managed routing not enforced: %v", err)
 	}
@@ -638,7 +638,7 @@ func TestDesktopManagedLoginMethods(t *testing.T) {
 				t.Fatal(err)
 			}
 			app, _ := adapterFixture(t, nil, nil)
-			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 			if test.allowed {
 				if err != nil {
 					t.Fatalf("desktop refused policy allowing both login methods: %v", err)
@@ -672,7 +672,7 @@ func TestDesktopRefusesExistingOrdinaryProfileOwner(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "Quit") {
 		t.Fatalf("ordinary owner was not refused with recovery guidance: %v", err)
 	}
@@ -695,7 +695,7 @@ func TestDesktopSharesOrdinaryProfileAndRetainsInactiveProvider(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(capture)
@@ -728,7 +728,7 @@ func TestDesktopUsesOrdinaryLoginShellHistoryLocation(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(capture)
@@ -759,7 +759,7 @@ func TestDesktopUsesHistorySelectedByDesktopShellEnvironment(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	data, err := os.ReadFile(capture)
@@ -781,7 +781,7 @@ func TestDesktopUsesHistorySelectedByDesktopShellEnvironment(t *testing.T) {
 func TestDesktopOwnershipLossPreventsSharedConfigurationWrite(t *testing.T) {
 	bundle, _ := desktopFixture(t, "lost-owner")
 	app, _ := adapterFixture(t, nil, nil)
-	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "ownership") {
 		t.Fatalf("ownership loss was not reported: %v", err)
 	}
@@ -807,7 +807,7 @@ func desktopLifecyclePreservesCompetingConfigurationEdits(t *testing.T, native b
 		t.Run(mode, func(t *testing.T) {
 			bundle, _ := fixtureDesktopLifecycle(t, native, mode)
 			app, _ := adapterFixture(t, nil, nil)
-			err := app.Run(append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...))
+			err := app.Run(append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...))
 			data, readErr := os.ReadFile(filepath.Join(os.Getenv("HOME"), ".codex/config.toml"))
 			if readErr != nil {
 				t.Fatal(readErr)
@@ -835,7 +835,7 @@ func desktopLifecycleSerializesCompetingLaunchesBeforeNativeStartup(t *testing.T
 	bundle, capture := fixtureDesktopLifecycle(t, native, "slow-preflight")
 	first, _ := adapterFixture(t, nil, nil)
 	second, _ := adapterFixture(t, nil, nil)
-	args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...)
+	args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...)
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	done := make(chan error, 1)
@@ -894,7 +894,7 @@ func TestDesktopRefusesRunningDesktopWithoutNativeLock(t *testing.T) {
 	}
 	defer func() { process.Process.Kill(); process.Wait() }()
 	app, _ := adapterFixture(t, nil, nil)
-	err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "Quit") {
 		t.Fatalf("running desktop without native lock was not refused: %v", err)
 	}
@@ -916,7 +916,7 @@ func TestDesktopInstalledEngineOfflineRouting(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", legacyProxyObserver(t)}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--evaluation-observer", legacyProxyObserver(t)}); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -924,7 +924,7 @@ func TestDesktopInstalledEngineOfflineRouting(t *testing.T) {
 func TestDesktopSavedEngineReferenceSurvivesCleanup(t *testing.T) {
 	bundle, capture := desktopFixture(t, "normal")
 	app, _ := adapterFixture(t, nil, nil)
-	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+	if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 		t.Fatal(err)
 	}
 	raw, err := os.ReadFile(capture)
@@ -1146,7 +1146,7 @@ func liveDesktopFixture(t *testing.T, app *tofa.App, bundle, capture string, sel
 	var result error
 	go func() {
 		defer close(done)
-		args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, selection...)
+		args := append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, selection...)
 		result = app.RunContext(ctx, args)
 	}()
 	stop := func() { cancel(); <-done }
@@ -1233,7 +1233,7 @@ func TestDesktopBridgeRefusesUserExecutableOverride(t *testing.T) {
 	}
 	t.Setenv("CODEX_CLI_PATH", userEngine)
 	app, _ := adapterFixture(t, nil, nil)
-	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "user-managed executable override") {
 		t.Fatal("user executable override was silently displaced")
 	}
@@ -1250,7 +1250,7 @@ func TestDesktopBridgeRejectsModifiedOwnership(t *testing.T) {
 		t.Run(kind, func(t *testing.T) {
 			bundle, capture := desktopFixture(t, "normal")
 			app, _ := adapterFixture(t, nil, nil)
-			args := []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}
+			args := []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}
 			if err := app.Run(args); err != nil {
 				t.Fatal(err)
 			}
@@ -1337,7 +1337,7 @@ done
 	}
 	// A real filesystem write failure while copying the bridge. The limit is
 	// scoped to this child process; neither the test runner nor user files change.
-	command := exec.Command("/bin/sh", "-c", `ulimit -f 1; trap '' XFSZ; exec "$@"`, "fixture", executable, "--test-desktop-launch", dir, "launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified", "--evaluation-observer", legacyPluginObserver(t))
+	command := exec.Command("/bin/sh", "-c", `ulimit -f 1; trap '' XFSZ; exec "$@"`, "fixture", executable, "--test-desktop-launch", dir, "launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--evaluation-observer", legacyPluginObserver(t))
 	command.Env = append(os.Environ(), "TOFA_TEST_ENDPOINT="+app.Endpoint)
 	output, err := command.CombinedOutput()
 	if err == nil || !strings.Contains(string(output), "file too large") {
@@ -1363,7 +1363,7 @@ func desktopLifecycleEngineExitStopsOwnedApp(t *testing.T, native bool) {
 	// Allow startup plus the bounded native-quit window and owned cleanup.
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	err := app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...))
+	err := app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...))
 	if err == nil || !strings.Contains(err.Error(), "app-server exited") {
 		t.Fatalf("engine loss not detected: %v", err)
 	}
@@ -1398,7 +1398,7 @@ func TestDesktopNativeCandidateAllowsSlowEngineFirstGracefulShutdown(t *testing.
 	app, _ := adapterFixture(t, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 12*time.Second)
 	defer cancel()
-	err = app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, true)...))
+	err = app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, true)...))
 	if err != nil {
 		t.Fatalf("normal quit was classified as engine loss: %v", err)
 	}
@@ -1413,7 +1413,7 @@ func desktopLifecycleAllowsEngineFirstGracefulShutdown(t *testing.T, native bool
 	app, _ := adapterFixture(t, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	if err := app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...)); err != nil {
+	if err := app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...)); err != nil {
 		t.Fatalf("graceful desktop shutdown was interrupted: %v", err)
 	}
 	if _, err := os.Stat(capture + ".graceful-exit"); err != nil {
@@ -1427,7 +1427,7 @@ func TestDesktopPreservesEngineFirstShutdownFailure(t *testing.T) {
 	app, _ := adapterFixture(t, nil, nil)
 	ctx, cancel := context.WithTimeout(context.Background(), 6*time.Second)
 	defer cancel()
-	err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.RunContext(ctx, []string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "exit status 23") {
 		t.Fatalf("desktop shutdown failure was not preserved: %v", err)
 	}
@@ -1482,7 +1482,7 @@ func desktopLifecycleCancellationClosesOwnedProcessesAndAdapter(t *testing.T, na
 			}
 			done := make(chan error, 1)
 			go func() {
-				done <- app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...))
+				done <- app.RunContext(ctx, append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...))
 			}()
 			deadline := time.Now().Add(5 * time.Second)
 			for {
@@ -1568,7 +1568,7 @@ func TestDesktopStartupAndRoutingFailures(t *testing.T) {
 				}
 				return listener, err
 			}
-			err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 			if err == nil {
 				t.Fatal("invalid desktop launch succeeded")
 			}
@@ -1610,7 +1610,7 @@ func TestDesktopPreservesFreshNativeCatalog(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(bundle, "Contents/Resources/native-catalog.json"), []byte(`{"models":[`+native+`]}`), 0600); err != nil {
 			t.Fatal(err)
 		}
-		if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+		if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 			t.Fatal(err)
 		}
 		raw, err := os.ReadFile(capture)
@@ -1660,7 +1660,7 @@ func desktopLifecycleWithholdsInferenceUntilOwnershipQualified(t *testing.T, nat
 	app, _ := adapterFixture(t, func(http.ResponseWriter, *http.Request) {
 		t.Error("inference reached upstream before ownership qualification")
 	}, nil)
-	if err := app.Run(append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}, desktopLifecycleSelection(t, native)...)); err != nil {
+	if err := app.Run(append([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}, desktopLifecycleSelection(t, native)...)); err != nil {
 		t.Fatal(err)
 	}
 	status, err := os.ReadFile(capture + ".pending")
@@ -1725,7 +1725,7 @@ func TestDesktopOwnerExitPreventsSharedConfigurationWrite(t *testing.T) {
 		t.Fatal(err)
 	}
 	app, _ := adapterFixture(t, nil, nil)
-	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 	if err == nil {
 		t.Fatal("exited desktop was treated as owner")
 	}

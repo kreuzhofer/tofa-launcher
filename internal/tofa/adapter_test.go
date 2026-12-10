@@ -304,7 +304,7 @@ func TestAdapterStopsAfterClientExitOrStartupFailure(t *testing.T) {
 				address = endpoint
 				return clientError
 			})
-			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 			if !errors.Is(err, clientError) {
 				t.Fatalf("lost client result: %v", err)
 			}
@@ -425,7 +425,7 @@ func TestLaunchCancellationStopsActiveUpstream(t *testing.T) {
 		}
 		return nil
 	})
-	err := app.RunContext(ctx, []string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.RunContext(ctx, []string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 	if !errors.Is(err, context.Canceled) {
 		t.Fatalf("lost launch cancellation: %v", err)
 	}
@@ -434,7 +434,7 @@ func TestLaunchCancellationStopsActiveUpstream(t *testing.T) {
 func TestAdapterListenerFailureIsReported(t *testing.T) {
 	app, _ := adapterFixture(t, func(http.ResponseWriter, *http.Request) { t.Error("unexpected upstream request") }, func(string, string) error { t.Error("client started without listener"); return nil })
 	app.Listen = func(string, string) (net.Listener, error) { return nil, errors.New("fixture listen failure") }
-	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "adapter") {
 		t.Fatalf("missing adapter startup failure: %v", err)
 	}
@@ -465,7 +465,7 @@ func TestAdapterReportsUnexpectedListenerExitAndCancelsStream(t *testing.T) {
 		listener, err = net.Listen(network, address)
 		return listener, err
 	}
-	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+	err := app.Run([]string{"launch", "codex", "--model", "moonshotai/Kimi-K3"})
 	if err == nil || !strings.Contains(err.Error(), "adapter stopped unexpectedly") {
 		t.Fatalf("missing runtime failure: %v", err)
 	}

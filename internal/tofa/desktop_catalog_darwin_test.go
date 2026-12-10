@@ -135,7 +135,7 @@ func TestDesktopUsesAuthenticatedNativeCatalog(t *testing.T) {
 				t.Fatal(err)
 			}
 			app, _ := adapterFixture(t, nil, nil)
-			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 			if static {
 				if requests.Load() != 0 {
 					t.Fatal("static catalog unexpectedly performed native discovery")
@@ -161,7 +161,7 @@ func TestDesktopUsesAuthenticatedNativeCatalog(t *testing.T) {
 				if err := os.WriteFile(configPath, []byte(strings.Replace(string(config), staticLine, "", 1)), 0600); err != nil {
 					t.Fatal(err)
 				}
-				err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+				err = app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 			}
 			if requests.Load() == 0 {
 				t.Fatal("native account catalog was never requested")
@@ -249,7 +249,7 @@ func TestDesktopUsesAuthenticatedNativeCatalog(t *testing.T) {
 						t.Fatal(err)
 					}
 					previous := requests.Load()
-					if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"}); err != nil {
+					if err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"}); err != nil {
 						t.Fatal(err)
 					}
 					want := previous + 1
@@ -485,7 +485,7 @@ func TestDesktopRefusesInvalidNativeCatalog(t *testing.T) {
 				}
 			}
 			app, output := adapterFixture(t, nil, nil)
-			err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3", "--allow-unverified"})
+			err := app.Run([]string{"launch", "codex-desktop", "--app-bundle", bundle, "--model", "moonshotai/Kimi-K3"})
 			if err == nil || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("wanted explicit catalog refusal, got %v", err)
 			}

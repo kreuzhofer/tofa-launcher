@@ -84,12 +84,11 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return errors.New(reason)
 	}
 	options := flags("launch claude")
-	model := options.String("model", "", "")
-	options.Bool("allow-unverified", false, "")
-	if err := options.Parse(args); err != nil {
+	model, project, err := parseClaudeSelection(options, args)
+	if err != nil {
 		return err
 	}
-	if *model == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
+	if model == "" && !term.IsTerminal(int(os.Stdin.Fd())) {
 		return errors.New("noninteractive Claude launch requires --model ID")
 	}
 	child, err := claudeArguments(options.Args())
@@ -113,12 +112,15 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 			return errors.New("install Claude Code on PATH or in ~/.local/bin")
 		}
 	}
-	if err = a.onboard(ctx, s, ""); err != nil {
+	if err = a.onboard(ctx, s, project); err != nil {
 		return err
 	}
 	config, key, err := s.Credentials()
 	if err != nil {
 		return err
+	}
+	if project != "" {
+		config.ProjectID = project
 	}
 	models, err := a.models(config.ProjectID, key)
 	if err != nil {
@@ -132,17 +134,17 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 	if err != nil {
 		return err
 	}
-	if *model == "" {
-		*model, err = a.pickMainModel(ctx, inventory.choices, "Claude Code CLI", "Token Factory", "selected main model")
+	if model == "" {
+		model, err = a.pickMainModel(ctx, inventory.choices, "Claude Code CLI", "Token Factory", "selected main model")
 		if err != nil {
 			return err
 		}
 	}
-	_, err = inventory.require("Claude", *model)
+	_, err = inventory.require("Claude", model)
 	if err != nil {
 		return err
 	}
-	metadata := inventory.registry.Models[*model]
+	metadata := inventory.registry.Models[model]
 	alias := metadata.ClaudeAlias
 	child = append([]string{"--model", alias}, child...)
 	logDir := filepath.Join(s.Dir, "diagnostics", "claude")
@@ -161,13 +163,13 @@ func (a *App) launchClaude(ctx context.Context, s Store, args []string) error {
 		return err
 	}
 	defer relay.Close()
-	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, *model, inventory, logFile, "")
+	gateway, err := relay.Start(ctx, endpoint, config.ProjectID, key, model, inventory, logFile, "")
 	if err != nil {
 		return err
 	}
 	defer gateway.Close()
 	session := gateway.Context
-	fmt.Fprintln(os.Stderr, "TOFA experimental Claude Code CLI ·", *model, "· diagnostics:", logFile.Name())
+	fmt.Fprintln(os.Stderr, "TOFA experimental Claude Code CLI ·", model, "· diagnostics:", logFile.Name())
 	routing := claudeRouting(gateway.URL, gateway.Token, alias)
 	settings, err := json.Marshal(map[string]any{"env": routing, "model": alias})
 	if err != nil {

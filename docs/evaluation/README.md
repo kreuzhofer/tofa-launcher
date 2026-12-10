@@ -33,8 +33,7 @@ Guardian roles by default. `--guardian-model` explicitly selects a different rev
 for this invocation. Omitting `--model` retains the original Kimi-K3 invocation. It extends the existing
 [compatibility harness](../prototype/LIVE-COMPATIBILITY.md); it is not a model
 leaderboard. Available models are candidates, not supported models. The launcher
-requires `--allow-unverified` for explicit experimental model IDs; the interactive
-picker also accepts explicit Y confirmation. Evaluation does not change support records.
+accepts eligible experimental models through either the picker or an explicit model ID. Evaluation does not change support records.
 
 The [2026-09-22 Kimi baseline](kimi-baseline-2026-09-22.md) records the first result,
 including a separately retained zero-inference setup failure.
