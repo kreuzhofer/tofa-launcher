@@ -1,6 +1,5 @@
 """Run native release CLI checks on Windows, with no account, inference, or persistent install."""
 import argparse
-import csv
 import ctypes
 import json
 import multiprocessing
@@ -86,11 +85,19 @@ def run(binary, sums, version):
         ref = 'a' * 32
         (store / 'config.yml').write_text(f"version: 1\nproject_id: fixture\ncredential_backend: file\ncredential_ref: '{ref}'\n")
         (store / 'credentials.yml').write_text(f"'{ref}': synthetic-key\n")
-        identity = subprocess.check_output(['whoami', '/user', '/fo', 'csv', '/nh'], text=True, timeout=10)
-        sid = next(csv.reader(identity.splitlines()))[1]
-        for path in store.iterdir():
-            subprocess.run(['icacls', path, '/inheritance:r', '/grant:r', f'*{sid}:F'],
-                           capture_output=True, check=True, timeout=10)
+        # Replace the entire fixture DACL. Hosted runners can create files with
+        # explicit entries that removing inheritance alone leaves in place.
+        acl_script = """
+        $ErrorActionPreference = 'Stop'
+        $acl = New-Object System.Security.AccessControl.FileSecurity
+        $sid = [Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+        $acl.SetSecurityDescriptorSddlForm("D:P(A;;FA;;;$sid)")
+        foreach ($name in 'config.yml', 'credentials.yml') {
+            [IO.File]::SetAccessControl((Join-Path $env:TOFA_FIXTURE_DIR $name), $acl)
+        }
+        """
+        subprocess.run(['powershell.exe', '-NoProfile', '-NonInteractive', '-Command', acl_script],
+                       env=dict(os.environ, TOFA_FIXTURE_DIR=str(store)), check=True, timeout=30)
         check('explicit model without client', ['launch', 'codex', '--model', 'moonshotai/Kimi-K3'],
               1, 'Codex CLI not found on PATH')
         picker = multiprocessing.Process(target=check_picker, args=(binary, env))
