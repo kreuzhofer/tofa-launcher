@@ -104,7 +104,9 @@ function Run-Process([string]$File,[string[]]$Arguments,[string]$Phase) {
  $Job=Join-Path $Temp "$Sequence.job.json"
  # JSON preserves argument boundaries across PowerShell/Python/native processes.
  # Logs remain scratch-only; the runner retains allowlisted failure metadata.
- @{executable=$File;arguments=@($Arguments);stdout=$Out;stderr=$Err;timeout_ms=10000} |
+ # A cold Windows PowerShell process exceeded 10s on the hosted ARM64 runner.
+ $Deadline=if($Arch -eq 'arm64' -and $Phase.StartsWith('fresh_probe_')){60000}else{10000}
+ @{executable=$File;arguments=@($Arguments);stdout=$Out;stderr=$Err;timeout_ms=$Deadline} |
   ConvertTo-Json -Depth 4 | Set-Content -LiteralPath $Job -Encoding UTF8
  & $Python $ProcessRunner --job $Job --phase $Phase --diagnostics $Diagnostics
  Assert ($LASTEXITCODE -eq 0) "Lifecycle process failed in $Phase; inspect retained sanitized diagnostics"
