@@ -10,6 +10,11 @@ trap 'rm -rf "$work"' EXIT
 trap 'exit 1' HUP INT TERM
 cp LICENSE README.md THIRD_PARTY_NOTICES.txt "$work/"
 cp scripts/install.sh scripts/install.ps1 scripts/uninstall.sh scripts/uninstall.ps1 "$work/"
+# GitHub serves the PowerShell asset as plain script text. Embed the tag for
+# prereleases so piping that text to iex cannot resolve a different release.
+case "$version" in
+ *-*) sed "1s/'latest'/'$version'/" scripts/install.ps1 > "$work/install.ps1" ;;
+esac
 cp "$(go env GOROOT)/LICENSE" "$work/LICENSE-GO.txt"
 cp "$(go env GOROOT)/PATENTS" "$work/PATENTS-GO.txt"
 cp internal/tofa/assets/codex-LICENSE "$work/LICENSE-CODEX.txt"

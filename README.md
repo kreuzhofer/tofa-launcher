@@ -71,8 +71,11 @@ Requires Windows 10 version 1709 or later. The installer detects the native
 AMD64 or ARM64 host, including when PowerShell runs under emulation.
 
 ```powershell
-& ([scriptblock]::Create((Invoke-RestMethod https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ErrorAction Stop)))
+irm https://github.com/kreuzhofer/tofa-launcher/releases/latest/download/install.ps1 -ea Stop | iex
 ```
+
+For a prerelease, copy the version-specific command from its GitHub release page.
+The latest URL requires a published stable release.
 
 Installs into `%LOCALAPPDATA%\tofa\install\bin`. The installer adds this directory to PATH
 in the current PowerShell session and for future terminals.

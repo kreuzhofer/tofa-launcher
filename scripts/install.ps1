@@ -1,4 +1,6 @@
 param([string]$Version='latest', [switch]$NoModifyPath)
+# Keep installer preferences and helper functions local when invoked with iex.
+& {
 $ErrorActionPreference='Stop'
 $Repo='kreuzhofer/tofa-launcher'
 if ($Version -notmatch '^[A-Za-z0-9._-]+$') { throw 'Invalid release tag' }
@@ -107,3 +109,4 @@ try {
  if($PathSetupFailed){Write-Host "Add '$Bin' to your user PATH for future terminals."}
  Write-Host 'Then run: tofa auth login'
 } finally {Remove-Item -Recurse -Force -LiteralPath $Temp}
+}
