@@ -383,6 +383,7 @@ Supported and experimental models appear together, labelled for the exact target
 route, Guardian and verified platform. On macOS ARM64, the adapted CLI pairs for
 DeepSeek V4.1 Flash, GLM 5.3 and Kimi K3 with GLM 5.3 Flash Guardian are Supported.
 Windows ARM64 supports the DeepSeek V4.1 Flash and Kimi K3 pairs with that Guardian.
+Windows AMD64 supports Kimi K3 with GLM Flash Guardian on the adapted Codex CLI route. [Qualification report](docs/evaluation/evidence/cli-windows-amd64-2026-12-10/kimi.json)
 Other CLI combinations remain Experimental. Selecting a compatible model launches it directly. Entries without
 compatible bundled metadata remain disabled with reasons. Empty catalogs,
 failed discovery and unavailable Guardians stop the launch.

@@ -45,6 +45,7 @@ The [CLI refresh](evaluation/cli-refresh-2026-10-02.md) separately promotes Deep
 GLM 5.3 and Kimi mains with GLM Flash Guardian on the adapted macOS ARM64 route.
 The [Windows continuation](evaluation/cli-windows-2026-10-05.md) also qualifies
 DeepSeek and Kimi with GLM Flash Guardian on the adapted Windows ARM64 route.
+Windows AMD64 supports Kimi K3 with GLM Flash Guardian on the adapted Codex CLI route. [Qualification report](evaluation/evidence/cli-windows-amd64-2026-12-10/kimi.json)
 Other CLI platforms and combinations remain Experimental. Platform-restricted
 records cannot supply a Supported badge outside their verified platforms.
 

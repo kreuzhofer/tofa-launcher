@@ -69,6 +69,19 @@
     {
       "target": "codex",
       "route": "adapted",
+      "main": "moonshotai/Kimi-K3",
+      "guardian": "zai-org/GLM-5.3-Flash",
+      "status": "supported",
+      "platforms": [
+        "windows/amd64"
+      ],
+      "evidence": "docs/evaluation/evidence/cli-windows-amd64-2026-12-10/kimi.json",
+      "scope": "Windows AMD64, TOFA RC26 and Codex CLI 0.175.0.",
+      "reason": "Three two-turn coding sessions and three Guardian allow/deny pairs passed. Ordinary settings were preserved and test sessions removed."
+    },
+    {
+      "target": "codex",
+      "route": "adapted",
       "main": "zai-org/GLM-5.3-Flash",
       "guardian": "zai-org/GLM-5.3-Flash",
       "status": "experimental",

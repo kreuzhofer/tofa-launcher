@@ -68,7 +68,7 @@ func TestExplicitLaunchDefaultsToGLMGuardian(t *testing.T) {
 		t.Fatal(err)
 	}
 	status := "Status: experimental"
-	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && runtime.GOARCH == "arm64" {
+	if (runtime.GOOS == "darwin" || runtime.GOOS == "windows") && runtime.GOARCH == "arm64" || runtime.GOOS == "windows" && runtime.GOARCH == "amd64" {
 		status = "Status: supported"
 	}
 	for _, want := range []string{"Main: moonshotai/Kimi-K3", "Guardian: zai-org/GLM-5.3-Flash", "Route: adapted", status} {
@@ -147,12 +147,21 @@ func TestDirectLaunchPreservesNativeReviewerAndApprovalPolicy(t *testing.T) {
 
 func TestQualifiedCLIPairsUsePlatformScopedSupport(t *testing.T) {
 	for _, main := range []string{"deepseek-ai/DeepSeek-V4.1-Flash", "zai-org/GLM-5.3", "moonshotai/Kimi-K3"} {
+		supported := false
+		switch runtime.GOOS + "/" + runtime.GOARCH {
+		case "darwin/arm64":
+			supported = true
+		case "windows/arm64":
+			supported = main == "deepseek-ai/DeepSeek-V4.1-Flash" || main == "moonshotai/Kimi-K3"
+		case "windows/amd64":
+			supported = main == "moonshotai/Kimi-K3"
+		}
 		for _, test := range []struct {
 			name      string
 			flags     []string
 			supported bool
 		}{
-			{"qualified pair", nil, runtime.GOARCH == "arm64" && (runtime.GOOS == "darwin" || (runtime.GOOS == "windows" && (main == "deepseek-ai/DeepSeek-V4.1-Flash" || main == "moonshotai/Kimi-K3")))},
+			{"qualified pair", nil, supported},
 			{"different Guardian", []string{"--guardian-model", main}, false},
 			{"direct route", []string{"--direct"}, false},
 		} {
