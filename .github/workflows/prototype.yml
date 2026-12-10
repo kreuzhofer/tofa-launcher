@@ -14,7 +14,7 @@ jobs:
       VERSION: ${{ needs.artifacts.outputs.version }}
     # The aggregate macOS race and offline lifecycle sequence exceeded 20 minutes.
     # This is the CI job budget; client request deadlines remain unchanged.
-    timeout-minutes: ${{ matrix.os == 'windows-11-arm' && 60 || 30 }}
+    timeout-minutes: ${{ (matrix.os == 'windows-11-arm' || matrix.os == 'macos-latest') && 60 || 30 }}
     strategy:
       fail-fast: false
       matrix:
